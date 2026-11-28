@@ -980,6 +980,12 @@ function renderPlanter(d) {
   $('plTitle').textContent = `${imp.name}${cropName ? ' - ' + cropName : ''}`;
   const unit = SR.unit(sd);
   const rateTxt = v => { const x = SR.conv(sd, v); return x === null ? '---' : fmt(x, drill ? 1 : 0); };
+  // Population is always a seed count per acre, also on drills whose rate is a weight. Millions are shortened.
+  const popTxt = v => {
+    if (typeof v !== 'number') return { value: '---', unit: '' };
+    const x = metric('rate') ? v * 2.47105 : v, unit = metric('rate') ? 'seeds/ha' : 'seeds/ac';
+    return x >= 1e6 ? { value: fmt(x / 1e6, 2), unit: 'M ' + unit } : { value: fmt(x, 0), unit };
+  };
   const pctTile = (t, v, opts = {}) => tile(t, typeof v === 'number' ? fmt(v, opts.d ?? 1) : '---', typeof v === 'number' ? '%' : '', opts);
   const live = !!sd.fresh;
   setHtml($('plTiles'), [
@@ -990,7 +996,7 @@ function renderPlanter(d) {
     drill ? pctTile('Distribution CV', sd.cv, { on: live }) : pctTile('Doubles', sd.doubles, { on: live, d: 2, alert: sd.doubles > 4 }),
     tile('Seed Depth', typeof (sd.depth ?? sd.depthSet) === 'number' ? (metric('distance') ? fmt(sd.depth ?? sd.depthSet, 0) : fmt((sd.depth ?? sd.depthSet) / 25.4, 2)) : '---',
       metric('distance') ? 'mm' : 'in', { sub: typeof sd.depth === 'number' ? 'Measured' : 'Set' }),
-    tile('Population', typeof sd.popEstablished === 'number' ? rateTxt(sd.popEstablished) : '---', typeof sd.popEstablished === 'number' ? unit : '', { sub: 'Established (est.)' }),
+    tile('Population', popTxt(sd.popEstablished).value, popTxt(sd.popEstablished).unit, { sub: 'Established (est.)' }),
     pctTile('Yield Potential', sd.yieldPotential, { sub: 'Placement model' }),
   ].join(''));
 

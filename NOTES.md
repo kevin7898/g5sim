@@ -144,7 +144,14 @@ from `FieldPathPrivateIntegration.lua`:
 - Each swath carries the values of that moment: speed; yield, moisture and loss (Realistic Harvesting); rate, skips,
   doubles, singulation, CV, depth, soil moisture, compaction and yield potential (Realistic Seeder); soil N/P/K/pH
   (Soil & Fertilizer); as-applied L/ha from the tank level when no seeder data exists.
-- Saved as NDJSON per savegame (`game#save` = savegame folder name) and operation; reloaded on bridge start.
+- Saved as NDJSON per career (`game#save`) and operation; reloaded on bridge start.
+- **Career key** (2026-11-28, `G5Link:saveKey()`): `savegame9` for careers saved before career ids existed, else
+  `savegame9-<id>`. The id lives in `g5link.xml` in the savegame folder, written from an appended
+  `FSCareerMissionInfo.saveToXMLFile` (FS25 saves into a temporary folder and then moves it into the slot,
+  SavegameController:onSaveStartComplete, so the file travels with the save). A valid save without the file is
+  "legacy"; a new career (`missionInfo.isValid` false) gets `getDate` + random hex. Read once in loadMap, before RTK
+  state loads. A new career in a reused slot therefore starts with empty maps, fields and RTK state. MP clients have no
+  savegame folder and keep the slot name. **Not yet checked in game.**
 - API: `/api/map/ops`, `/api/map/frames?op=&since=`, `/api/map/overlap?op=`, `POST /api/map/clear`. Every frame
   carries `map: {save, current, ops: {id: [seq, overlapVersion]}}` so displays fetch only what's new.
 - **Not yet checked in game:** the work-area node positions and orientation on real implements, and the 100° pass rule

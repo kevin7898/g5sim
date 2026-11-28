@@ -65,6 +65,10 @@ function G5Link:loadMap(name)
     self.loadNumber = (self.loadNumber or 0) + 1
     local started = type(getDate) == "function" and getDate("%Y%m%d%H%M%S") or "local"
     self.session = string.format("%s-%d-%d", started, math.floor(g_time or 0), self.loadNumber)
+    -- read or create the career id now, from the final savegame folder, before any save or the RTK state needs it
+    self.career = nil
+    local careerOk, careerErr = pcall(self.careerId, self)
+    if not careerOk then print("G5Link: career id failed: " .. tostring(careerErr)) end
     local base = getUserProfileAppPath() .. "modSettings/"
     createFolder(base)
     self.dir = base .. "FS25_G5Link/"
@@ -135,6 +139,7 @@ end
 function G5Link:deleteMap()
     -- Leave a final "no session" file so the display shows the idle screen.
     self:writeIdle("unloaded")
+    self.career = nil
     if G5LinkRtk ~= nil then
         if g_messageCenter ~= nil and g_messageCenter.unsubscribeAll ~= nil then
             pcall(g_messageCenter.unsubscribeAll, g_messageCenter, G5LinkRtk)
@@ -670,7 +675,8 @@ end
 -- Telemetry file
 ---------------------------------------------------------------------------
 
-function G5Link:saveKey()
+-- Save slot name ("savegame9"), as FS25 numbers the slots.
+function G5Link:slotKey()
     local info = g_currentMission and g_currentMission.missionInfo
     if info == nil then return nil end
     local index = info.savegameIndex
@@ -682,6 +688,70 @@ function G5Link:saveKey()
     local key = type(dir) == "string" and string.match(dir, "([^/\\]+)[/\\]*$") or nil
     if key ~= nil and string.lower(key) ~= "tempsavegame" then return key end
     return nil
+end
+
+-- A slot can hold a new career after the old one is deleted, so maps, fields and RTK state are kept per career:
+-- G5Link writes g5link.xml (a career id) into the savegame folder whenever the game saves. FS25 saves into a
+-- temporary folder and then moves it into the slot (SavegameController:onSaveStartComplete), so the file travels
+-- with the save and a new career in a reused slot starts without it. Careers saved before this existed have no
+-- file but are loaded from a valid savegame (missionInfo.isValid): they stay "legacy" and keep the slot name as
+-- their key, so their data stays where it is. Only the server has the folder; clients keep the slot name.
+G5Link.CAREER_FILE = "g5link.xml"
+function G5Link:careerId()
+    if self.career ~= nil then return self.career end
+    local info = g_currentMission and g_currentMission.missionInfo
+    if info == nil then return nil end
+    if g_server == nil then
+        self.career = "legacy"
+        return self.career
+    end
+    local dir = info.savegameDirectory
+    local file = type(dir) == "string" and (dir .. "/" .. G5Link.CAREER_FILE) or nil
+    local id = nil
+    if file ~= nil and fileExists(file) then
+        local xml = XMLFile.load("G5LinkCareer", file)
+        if xml ~= nil then
+            id = xml:getString("g5link#career", nil)
+            xml:delete()
+        end
+    end
+    if id == nil or id == "" or not string.match(id, "^[%w]+$") then
+        if info.isValid == true then
+            id = "legacy"
+        else
+            local stamp = type(getDate) == "function" and getDate("%Y%m%d%H%M%S") or tostring(math.floor(g_time or 0))
+            id = stamp .. string.format("%04x", math.floor(math.random() * 65536) % 65536)
+        end
+    end
+    self.career = id
+    return id
+end
+
+function G5Link:saveCareer(directory)
+    local id = self:careerId()
+    if id == nil or type(directory) ~= "string" then return end
+    local xml = XMLFile.create("G5LinkCareer", directory .. "/" .. G5Link.CAREER_FILE, "g5link")
+    if xml == nil then return end
+    xml:setString("g5link#career", id)
+    xml:save()
+    xml:delete()
+end
+
+if FSCareerMissionInfo ~= nil and type(FSCareerMissionInfo.saveToXMLFile) == "function" and Utils ~= nil and Utils.appendedFunction ~= nil then
+    FSCareerMissionInfo.saveToXMLFile = Utils.appendedFunction(FSCareerMissionInfo.saveToXMLFile, function(info)
+        if g_currentMission == nil or info ~= g_currentMission.missionInfo then return end
+        local ok, err = pcall(G5Link.saveCareer, G5Link, info.savegameDirectory)
+        if not ok then print("G5Link: saving the career id failed: " .. tostring(err)) end
+    end)
+end
+
+-- Key for everything G5Link keeps per career: "savegame9" (legacy) or "savegame9-<career id>".
+function G5Link:saveKey()
+    local slot = self:slotKey()
+    if slot == nil then return nil end
+    local ok, id = pcall(self.careerId, self)
+    if not ok or id == nil or id == "legacy" then return slot end
+    return slot .. "-" .. id
 end
 
 function G5Link:writeGame(xml)

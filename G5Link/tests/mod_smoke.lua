@@ -509,6 +509,13 @@ end
 ---------------------------------------------------------------------------
 -- Load the mod
 ---------------------------------------------------------------------------
+-- Utils.appendedFunction as in the engine; FSCareerMissionInfo for the career id hook
+Utils = Utils or {}
+Utils.appendedFunction = function(original, append)
+    return function(...) original(...); append(...) end
+end
+FSCareerMissionInfo = {saveToXMLFile = function(self) end}
+
 g_currentModName = "FS25_G5Link"
 g_currentMission = {time = 0, environment = {currentDay = 3, currentHour = 7, currentMinute = 5}}
 local modDescFile = assert(io.open(MOD .. "/modDesc.xml", "r"), "modDesc.xml not found in " .. MOD)
@@ -1345,7 +1352,7 @@ do
     tractor.getOwnerFarmId = function() return 1 end
     g_localPlayer = {getCurrentVehicle = function(self) return tractor end}
     mod:loadMap("test")
-    g_currentMission.missionInfo = {savegameDirectory = "/profile/savegame3"}
+    g_currentMission.missionInfo = {savegameDirectory = "/profile/savegame3", isValid = true}
     g_currentMission.environment.currentPeriod = 4
     g_currentMission.vehicleSystem = {vehicles = {tractor}}
     storeItem = {name = "RTK Station Standalone", xmlFilename = "mods/fs25_jd_rtkstations/rtkstandalone.xml", species = 2, price = 9900, dailyUpkeep = 15}
@@ -1475,7 +1482,7 @@ do
     mod:deleteMap()
     eq(g_currentMission.g5linkAPI, nil, "API removed on deleteMap")
     mod:loadMap("test")
-    g_currentMission.missionInfo = {savegameDirectory = "/profile/savegame3"}
+    g_currentMission.missionInfo = {savegameDirectory = "/profile/savegame3", isValid = true}
     tick(2)
     local api2 = g_currentMission.g5linkAPI
     eq(#api2.getSubscriptions(1), 1, "subscription saved")
@@ -2156,6 +2163,57 @@ do
     eq(t["g5#state"], "vehicle", "telemetry still written")
     eq(t["g5.hyd#version"], nil, "no hyd block when getState fails")
     mod:deleteMap()
+end
+
+---------------------------------------------------------------------------
+-- Career id: data per career, not per save slot (a deleted save's slot can hold a new career)
+---------------------------------------------------------------------------
+do
+    newScenario("career_id", {})
+    local realGetDate = getDate
+    g_server = {}
+    local slot = PROFILE .. "slot5"
+    createFolder(slot)
+    os.remove(slot .. "/g5link.xml")
+    -- a career saved before career ids existed: valid save, no g5link.xml -> keeps the slot key
+    g_currentMission.missionInfo = {savegameIndex = 5, savegameDirectory = slot, isValid = true}
+    G5Link.career = nil
+    eq(G5Link:saveKey(), "savegame5", "a save from before career ids keeps the slot key")
+    FSCareerMissionInfo.saveToXMLFile(g_currentMission.missionInfo)
+    check(fileExists(slot .. "/g5link.xml"), "saving writes g5link.xml into the savegame folder")
+    G5Link.career = nil
+    eq(G5Link:saveKey(), "savegame5", "the legacy career keeps its key after a reload")
+    FSCareerMissionInfo.saveToXMLFile({savegameDirectory = PROFILE .. "other"})
+    check(not fileExists(PROFILE .. "other/g5link.xml"), "another mission info's save is left alone")
+
+    -- the slot deleted and a new career started in it: no file, not loaded from a savegame
+    os.remove(slot .. "/g5link.xml")
+    getDate = function() return "20261128010203" end
+    g_currentMission.missionInfo = {savegameIndex = 5, savegameDirectory = slot, isValid = false}
+    G5Link.career = nil
+    local key = G5Link:saveKey()
+    check(key ~= "savegame5" and string.match(key, "^savegame5%-%w+$") ~= nil, "a new career in a reused slot gets its own key: " .. tostring(key))
+    eq(G5LinkRtk:saveKey(), key, "RTK state follows the career")
+
+    -- FS25 saves into a temporary folder and moves it into the slot
+    local info = g_currentMission.missionInfo
+    local temp = PROFILE .. "tempsavegame"
+    createFolder(temp)
+    info.savegameDirectory = temp
+    FSCareerMissionInfo.saveToXMLFile(info)
+    check(fileExists(temp .. "/g5link.xml"), "the career id is written into the folder being saved")
+    eq(G5Link:saveKey(), key, "the key does not change during a save")
+    info.isValid = true
+    G5Link.career = nil
+    getDate = function() return "20991231235959" end
+    eq(G5Link:saveKey(), key, "loading the saved career gives the same key")
+
+    -- multiplayer clients have no savegame folder
+    g_server = nil
+    G5Link.career = nil
+    eq(G5Link:saveKey(), "savegame5", "clients keep the slot key")
+    getDate = realGetDate
+    G5Link.career = nil
 end
 
 ---------------------------------------------------------------------------

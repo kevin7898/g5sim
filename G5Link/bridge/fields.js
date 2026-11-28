@@ -156,19 +156,33 @@ class FieldStore {
     this.version++;
   }
 
+  // Map conversions number their fields themselves ("343 (field199)") while the in-game map shows the land parcel's
+  // number (44), and the two collide. Such a field is named by its parcel: "Field 44" when it is the parcel's only
+  // field, "Field 172 (field044)" when the parcel holds several. Other names are kept.
+  gameName(gf, perParcel) {
+    const own = /^\d+ \((field\d+)\)$/.exec(gf.name || '');
+    if (!own || !(gf.farmland > 0)) return gf.name || `Field ${gf.id}`;
+    return perParcel.get(gf.farmland) > 1 ? `Field ${gf.farmland} (${own[1]})` : `Field ${gf.farmland}`;
+  }
   // fields.json from the mod: {farmId, fields: [{id, name, areaHa, farmland, owner, x, z, polygon}]}
   importGame(save, game) {
     if (!game || !Array.isArray(game.fields)) return;
     this.game.set(save, game);
     const d = this.db(save);
     let changed = false;
+    const perParcel = new Map();
+    for (const gf of game.fields) perParcel.set(gf.farmland, (perParcel.get(gf.farmland) || 0) + 1);
     for (const gf of game.fields) {
       if (!Array.isArray(gf.polygon) || gf.polygon.length < 3) continue;
       const id = String(gf.id);
       let f = d.fields[id];
+      const label = this.gameName(gf, perParcel);
       if (!f) {
         if (!d.settings.importGame) continue;
-        f = d.fields[id] = { id, name: gf.name || `Field ${gf.id}`, boundaries: [], game: true };
+        f = d.fields[id] = { id, name: label, gameName: label, boundaries: [], game: true };
+        changed = true;
+      } else if (f.name !== label && (f.name === gf.name || f.name === f.gameName)) {
+        f.name = f.gameName = label;                    // the map's name, not one the operator typed
         changed = true;
       }
       if (f.farmland !== gf.farmland || f.owner !== gf.owner) { f.farmland = gf.farmland; f.owner = gf.owner; changed = true; }

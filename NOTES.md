@@ -246,6 +246,10 @@ from `FieldPathPrivateIntegration.lua`:
   field 44 lay elsewhere, so a driven boundary and tracks were filed on 44); it now returns the map field, and the soil
   number goes only to the soil provider. **Not yet checked in game.**
 
+- **Field names on conversion maps** (2026-11-28, FS25_SpringCreek_Dev): its SharedFields.lua overrides `Field:getId`
+  with the conversion's own number (1-390) and puts up to 14 fields on one parcel; the in-game map shows the parcel
+  number. The bridge names "N (fieldNNN)" fields by parcel (`FieldStore.gameName`); ids are unchanged.
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

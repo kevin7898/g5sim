@@ -209,6 +209,17 @@ try {
   check(kept.length === 1 && kept[0].polygon.length === 4 && kept[0].v === 1, 'a thinned outline replaces the boundary in place');
   thin.importGame('thin', fieldOf(rect(0, 0, 120, 100)));
   check(thin.db('thin').fields['5'].boundaries.length === 2, 'a reshaped field still adds a version');
+  // a map conversion's own field numbers give way to the parcel number the in-game map shows
+  const named = new FieldStore({ dir: tmp, persist: false });
+  const at = (id, farmland, name) => ({ id, farmland, owner: 1, name, polygon: rect(id, 0, id + 50, 50) });
+  const map = { farmId: 1, fields: [at(343, 44, '343 (field199)'), at(44, 172, '44 (field044)'), at(42, 172, '42 (field042)'), at(7, 7, 'North Forty')] };
+  named.db('named').fields['343'] = { id: '343', name: '343 (field199)', boundaries: [], game: true };
+  named.db('named').fields['42'] = { id: '42', name: 'Home Quarter', boundaries: [], game: true };
+  named.importGame('named', map);
+  const names = Object.fromEntries(Object.values(named.db('named').fields).map(f => [f.id, f.name]));
+  check(names['343'] === 'Field 44', 'the only field on parcel 44 is Field 44: ' + names['343']);
+  check(names['44'] === 'Field 172 (field044)', 'fields sharing a parcel keep their map tag');
+  check(names['42'] === 'Home Quarter' && names['7'] === 'North Forty', 'typed and ordinary names are kept');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

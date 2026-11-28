@@ -239,6 +239,13 @@ from `FieldPathPrivateIntegration.lua`:
   Lua 5.1: first pass 168 frames, worst 19 ms; later checks 7 frames, worst 4 ms; file 1.7 MB. The bridge replaces a
   game boundary in place when the new outline is a subset of its points. **Not yet checked in game.**
 
+- **Islands and field numbers** (2026-11-28): a game map outline holds its holes in one ring, stitched by zero-width
+  seams (field 343 of savegame5: three islands). The game never redraws it after plowing. Ops Center > field >
+  Islands removes them as a new "drawn" boundary (app/ops/ops.js `splitIslands`); the mod's thinning keeps seam corners.
+  `getFieldIdAt` answered Soil & Fertilizer's number first, which is the farmland's (farmland 44 held field 343 while
+  field 44 lay elsewhere, so a driven boundary and tracks were filed on 44); it now returns the map field, and the soil
+  number goes only to the soil provider. **Not yet checked in game.**
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

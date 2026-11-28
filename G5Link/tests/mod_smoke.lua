@@ -552,6 +552,7 @@ local function newScenario(name, mods)
     g_farmlandManager = {getFarmlandIdAtWorldPosition = function(self, x, z) return 23 end}
     g_fillTypeManager = {getFillTypeByIndex = function(self, i) return FILLTYPES[i] end}
     RHM_Api = nil
+    g_fieldManager = nil
     print("scenario " .. name)
     return PROFILE .. "modSettings/FS25_G5Link/"
 end
@@ -675,6 +676,11 @@ do
     check(string.find(fj, '[100,100]', 1, true) ~= nil, "fields.json has the polygon")
     eq(G5Link:getFieldIdAt(50, 50), 7, "native farmland locates its actual field")
     eq(G5Link:getFieldIdAt(-10, 50), nil, "yard in a field's farmland stays outside the field")
+    -- Soil & Fertilizer answers with a farmland number: the map field at the spot wins
+    local soilBefore = g_currentMission.soilFertilityManager
+    g_currentMission.soilFertilityManager = {soilSystem = {hookManager = {getFieldIdAtWorldPosition = function() return 23 end}}}
+    eq(G5Link:getFieldIdAt(50, 50), 7, "the map field number, not the farmland number")
+    g_currentMission.soilFertilityManager = soilBefore
     writeFile(dir .. "fields.json", "SENTINEL")
     tick(41)                                            -- > 10 s: ownership unchanged, so no rewrite
     eq(readFile(dir .. "fields.json"), "SENTINEL", "fields.json only rewritten on change")

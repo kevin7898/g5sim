@@ -28,6 +28,48 @@ const KIND_COLOR = { tillage: '#8a5a2b', seeding: '#5fa83a', application: '#3f7f
 const clientName = () => (S.summary && S.summary.settings && S.summary.settings.client) || 'My Operation';
 const farmName = () => (S.summary && S.summary.farmName) || 'My Farm';
 const owned = f => f.owner === undefined || f.owner === null || f.owner === (S.summary.farmId ?? 1);
+// ---------------------------------------------------------------- islands (holes inside a boundary)
+// A map outline holds its islands in the one ring: out along a zero-width seam, around the island and back. Splitting
+// the ring wherever a corner repeats gives the outer edge and each island.
+const ringArea = ring => Math.abs(ring.reduce((sum, p, i) => sum + p[0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * p[1], 0)) / 2;
+function splitIslands(polygon) {
+  const rings = [], path = [], at = new Map();
+  for (const point of [...polygon, polygon[0]]) {
+    const key = point.join(',');
+    if (at.has(key)) {
+      const k = at.get(key);
+      rings.push(path.slice(k));
+      for (const gone of path.splice(k + 1)) at.delete(gone.join(','));
+    } else { at.set(key, path.length); path.push(point); }
+  }
+  if (path.length > 2) rings.push(path);
+  const real = rings.filter(r => r.length > 2 && ringArea(r) > 1).sort((a, b) => ringArea(b) - ringArea(a));
+  return { outer: real[0] || polygon, islands: real.slice(1) };
+}
+// The outline with only these islands, stitched in the same way the map does it.
+function joinIslands(outer, islands) {
+  if (!islands.length) return outer;
+  const seam = outer[0], out = [...outer, seam];
+  for (const ring of islands) out.push(...ring, ring[0], seam);
+  return out;
+}
+function islandSvg(outer, ring) {
+  const xs = outer.map(p => p[0]), zs = outer.map(p => p[1]);
+  const x0 = Math.min(...xs), z0 = Math.min(...zs), sc = Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0) || 1;
+  const pts = poly => poly.map(([x, z]) => `${(2 + (x - x0) / sc * 22).toFixed(1)},${(2 + (z - z0) / sc * 12).toFixed(1)}`).join(' ');
+  return `<svg class="shape" viewBox="0 0 26 16"><polygon points="${pts(outer)}" fill="none" stroke="#9a988d" stroke-width="1"/><polygon points="${pts(ring)}" fill="#d63cc7" stroke="#d63cc7" stroke-width="1"/></svg>`;
+}
+function islandSection(boundary) {
+  if (!boundary) return '';
+  const { outer, islands } = splitIslands(boundary.polygon);
+  if (!islands.length) return '';
+  return `<h3>Islands</h3>
+    ${islands.map((ring, i) => `<div class="bnd">${islandSvg(outer, ring)}<b>Island ${i + 1}</b><button class="mini" data-island="${i}">Remove</button>
+      <span class="sub">${area(ringArea(ring) / 10000)} left out of the field</span></div>`).join('')}
+    ${islands.length > 1 ? '<div class="bnd-actions"><span></span><button class="linkbtn" data-island="all">Remove All Islands</button></div>' : ''}
+    <p class="note">Removing an island makes a new active boundary that includes that ground. The game map's boundary is kept; Make Active brings the island back.</p>`;
+}
+
 const shapeSvg = (poly, color = '#d63cc7', cls = 'shape') => {
   if (!poly || poly.length < 3) return `<span class="${cls}"></span>`;
   const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
@@ -857,6 +899,7 @@ function renderField() {
         </div></div></div>
     ${S.coverageEdit?.context.fieldId === f.id ? coverageEditor() : ''}
     <p class="note">The newest driven, drawn or traced boundary is active unless you make another one active. Work records follow the active boundary.</p>
+    ${islandSection(b)}
     <h3>Guidance</h3>
     ${(d.tracks || []).length ? d.tracks.map(t => `<div class="bnd"><svg class="shape" viewBox="0 0 26 16"><path d="M3 14L23 2" stroke="#1f1f1d" stroke-width="2"/></svg>
         <b>${esc(t.name)}</b><button class="mini" data-trk-rename="${esc(t.id)}">Rename</button>
@@ -902,6 +945,18 @@ function renderField() {
     const t = d.tracks.find(y => y.id === x.dataset.trkDel);
     if (!t || !confirm(`Delete ${t.name}? It is removed from every display.`)) return;
     try { await api('/api/ops/tracks', { action: 'delete', id: t.id }); loadField(f.id, false); } catch (e) { toast(e.message); } }; });
+  $('fieldDetail').querySelectorAll('[data-island]').forEach(x => { x.onclick = async () => {
+    const { outer, islands } = splitIslands(b.polygon);
+    const all = x.dataset.island === 'all', i = Number(x.dataset.island);
+    if (!confirm(all ? `Remove all ${islands.length} islands from ${f.name}?` : `Remove Island ${i + 1} from ${f.name}?`)) return;
+    x.disabled = true;
+    try {
+      await api('/api/ops/boundary', { fieldId: f.id, source: 'drawn', polygon: joinIslands(outer, all ? [] : islands.filter((ring, k) => k !== i)),
+        note: all ? 'Islands removed' : 'Island removed' });
+      toast(all ? 'Islands removed.' : 'Island removed.');
+      refresh();
+    } catch (e) { toast(e.message); x.disabled = false; }
+  }; });
   $('fieldDetail').querySelectorAll('[data-use]').forEach(x => { x.onclick = async () => {
     try { await api('/api/ops/active', { fieldId: f.id, v: +x.dataset.use }); refresh(); } catch (e) { toast(e.message); } }; });
   $('fieldDetail').querySelectorAll('[data-remove]').forEach(x => { x.onclick = async () => {

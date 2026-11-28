@@ -1316,23 +1316,7 @@ end
 
 -- Stock FS25 maps link each field to a Farmland object. The parcel also
 -- contains yards and grass margins, so check the field's own polygon.
-function G5Link:getFieldIdAt(x, z)
-    local manager = g_currentMission and g_currentMission.soilFertilityManager
-    local system = manager and manager.soilSystem
-    local hooks = system and system.hookManager
-    local id = call(hooks, "getFieldIdAtWorldPosition", x, z, false)
-    if type(id) == "number" and id > 0 then
-        return id
-    end
-    id = mapFieldId(call(g_fieldManager, "getFieldAtWorldPosition", x, z))
-    if id ~= nil then return id end
-    local farmland = call(g_farmlandManager, "getFarmlandAtWorldPosition", x, z)
-    local field = call(farmland, "getField")
-    id = mapFieldId(field)
-    if id == nil then return nil end
-    local cached = self.outlineCache and self.outlineCache[field]
-    local polygon = cached and cached.points or fieldOutline(field)
-    if #polygon < 3 then return nil end
+local function insidePolygon(polygon, x, z)
     local inside = false
     local a = polygon[#polygon]
     for _, b in ipairs(polygon) do
@@ -1341,7 +1325,51 @@ function G5Link:getFieldIdAt(x, z)
         end
         a = b
     end
-    return inside and id or nil
+    return inside
+end
+
+local function soilFieldId(x, z)
+    local manager = g_currentMission and g_currentMission.soilFertilityManager
+    local system = manager and manager.soilSystem
+    local id = call(system and system.hookManager, "getFieldIdAtWorldPosition", x, z, false)
+    return type(id) == "number" and id > 0 and id or nil
+end
+
+-- The map field at a position: what fields.json, tracks and boundaries are filed under. Soil & Fertilizer numbers
+-- ground by farmland, which on many maps is not the field's number (farmland 44 held field 343, while field 44 lay
+-- elsewhere), so it only answers on a map that lists no fields.
+function G5Link:getFieldIdAt(x, z)
+    local id = mapFieldId(call(g_fieldManager, "getFieldAtWorldPosition", x, z))
+    if id ~= nil then return id end
+    local fields = mapFields()
+    if #fields == 0 then return soilFieldId(x, z) end
+    -- the farmland's own field first, then any map field whose outline has been read
+    local farmland = call(g_farmlandManager, "getFarmlandAtWorldPosition", x, z)
+    local field = call(farmland, "getField")
+    id = mapFieldId(field)
+    if id ~= nil then
+        local cached = self.outlineCache and self.outlineCache[field]
+        local polygon = cached and cached.points or fieldOutline(field)
+        if #polygon >= 3 and insidePolygon(polygon, x, z) then return id end
+    end
+    for _, other in ipairs(fields) do
+        local cached = self.outlineCache and self.outlineCache[other]
+        if cached ~= nil and #cached.points >= 3 then
+            if cached.x0 == nil then
+                for _, p in ipairs(cached.points) do
+                    cached.x0 = math.min(cached.x0 or p[1], p[1])
+                    cached.x1 = math.max(cached.x1 or p[1], p[1])
+                    cached.z0 = math.min(cached.z0 or p[2], p[2])
+                    cached.z1 = math.max(cached.z1 or p[2], p[2])
+                end
+            end
+            if x >= cached.x0 and x <= cached.x1 and z >= cached.z0 and z <= cached.z1
+                and insidePolygon(cached.points, x, z) then
+                return mapFieldId(other)
+            end
+        end
+    end
+    return nil
 end
 
 -- The local player's farm (as Realistic Harvesting's RHM_Api.getActiveFarmId resolves it).
@@ -1433,7 +1461,19 @@ local function thinOutline(points, tolerance)
     local n = #points
     if n <= 8 then return points end
     local keep = {[1] = true, [n + 1] = true}
-    local stack = {{1, n + 1}}
+    -- A corner visited twice is a seam joining an island (a hole) to the outline: keep both visits, so the island
+    -- can still be told apart (and removed in the Ops Center).
+    local seen = {}
+    for i = 1, n do
+        local at = points[i][1] .. "," .. points[i][2]
+        if seen[at] ~= nil then keep[i], keep[seen[at]] = true, true else seen[at] = i end
+    end
+    local anchors = {}
+    for i = 1, n + 1 do
+        if keep[i] then anchors[#anchors + 1] = i end
+    end
+    local stack = {}
+    for i = 2, #anchors do stack[#stack + 1] = {anchors[i - 1], anchors[i]} end
     local limit = tolerance * tolerance
     while #stack > 0 do
         local span = table.remove(stack)
@@ -1759,7 +1799,7 @@ function G5Link:writeProviders(vehicle)
     if vehicle ~= nil and vehicle.rootNode ~= nil then
         local x, _, z = getWorldTranslation(vehicle.rootNode)
         context.x, context.z = x, z
-        context.fieldId = self:getFieldIdAt(x, z)
+        context.fieldId = soilFieldId(x, z) or self:getFieldIdAt(x, z)
     end
 
     local ok, frame = pcall(api.getDisplayFrame, context)

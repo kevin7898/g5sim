@@ -256,6 +256,10 @@ from `FieldPathPrivateIntegration.lua`:
 - **Legends**: ranges are never finer than the label decimals, identical values show as one entry, and the small run
   page map shows only the key (two columns) and New Work.
 
+- **Map switch imported the old map's fields** (2026-11-28): the bridge held the last fields.json and imported it as soon
+  as telemetry named the new save (390 Spring Creek fields into a 78-field Toms Brook save). fields.json now carries
+  `session`; the bridge imports only the current session's list, which also removes other maps' game-only fields.
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

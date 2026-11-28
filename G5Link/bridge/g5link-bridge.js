@@ -311,6 +311,8 @@ function takeGameFields(json) {
 }
 function importGameFields() {
   if (!gameFields || gameFieldsSave === currentSave()) return;
+  // after switching saves the list in memory is still the last map's until the new one is written
+  if (gameFields.session !== undefined && gameFields.session !== latest.session) return;
   gameFieldsSave = currentSave();
   fieldStore().importGame(gameFieldsSave, gameFields);
 }

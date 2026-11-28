@@ -220,6 +220,17 @@ try {
   check(names['343'] === 'Field 44', 'the only field on parcel 44 is Field 44: ' + names['343']);
   check(names['44'] === 'Field 172 (field044)', 'fields sharing a parcel keep their map tag');
   check(names['42'] === 'Home Quarter' && names['7'] === 'North Forty', 'typed and ordinary names are kept');
+  // switching maps: a session-stamped list replaces the other map's game fields, and keeps the operator's work
+  const sw = new FieldStore({ dir: tmp, persist: false });
+  const one = (id, x, extra = {}) => ({ id, farmland: id, owner: 0, polygon: rect(x, 0, x + 50, 50), ...extra });
+  sw.importGame('sw', { farmId: 1, session: 'a', fields: [one(1, 0, { name: '9 (field001)' }), one(2, 100), one(3, 200)] });
+  sw.addBoundary('sw', { fieldId: '3', source: 'drawn', polygon: rect(200, 0, 260, 60) });
+  sw.importGame('sw', { farmId: 1, session: 'b', fields: [one(1, 5000)] });
+  const left = sw.db('sw').fields;
+  check(!left['2'], 'a field the loaded map does not have is removed');
+  check(!!left['3'], 'a field with a drawn boundary is kept');
+  check(left['1'].boundaries.length === 1 && left['1'].boundaries[0].polygon[0][0] === 5000 && left['1'].name === 'Field 1',
+    'the same number on the new map takes its outline and name: ' + left['1'].name);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

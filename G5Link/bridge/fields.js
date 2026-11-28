@@ -170,6 +170,14 @@ class FieldStore {
     this.game.set(save, game);
     const d = this.db(save);
     let changed = false;
+    // A list stamped with its session is this map's whole list: game fields that aren't in it came from another map
+    // (an earlier career in the slot, or the switch bug). Anything the operator drove, drew or traced is kept.
+    if (game.session !== undefined && game.fields.length && d.settings.importGame) {
+      const listed = new Set(game.fields.map(gf => String(gf.id)));
+      for (const [id, f] of Object.entries(d.fields)) {
+        if (!listed.has(id) && f.game && f.boundaries.every(b => b.source === 'game')) { delete d.fields[id]; changed = true; }
+      }
+    }
     const perParcel = new Map();
     for (const gf of game.fields) perParcel.set(gf.farmland, (perParcel.get(gf.farmland) || 0) + 1);
     for (const gf of game.fields) {
@@ -197,6 +205,16 @@ class FieldStore {
         lastGame.areaHa = +(polygonArea(poly) / 10000).toFixed(3);
         changed = true;
       } else if (!lastGame || JSON.stringify(lastGame.polygon) !== JSON.stringify(poly)) {
+        // an older game outline that doesn't even touch the new one belonged to another map
+        if (game.session !== undefined) {
+          const box = p => [Math.min(...p.map(q => q[0])), Math.max(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[1]))];
+          const n = box(poly);
+          f.boundaries = f.boundaries.filter(b => {
+            if (b.source !== 'game') return true;
+            const o = box(b.polygon);
+            return o[0] <= n[1] && o[1] >= n[0] && o[2] <= n[3] && o[3] >= n[2];
+          });
+        }
         const v = f.boundaries.reduce((max, boundary) => Math.max(max, boundary.v), 0) + 1;
         f.boundaries.push({ v, source: 'game', polygon: poly, areaHa: +(polygonArea(poly) / 10000).toFixed(3), at: Date.now() });
         changed = true;

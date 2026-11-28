@@ -1522,7 +1522,8 @@ function G5Link:writeFields()
         -- farm name for the Ops Center's Client > Farm > Field naming (Farm.name; unverified field, guarded)
         local farm = call(g_farmManager, "getFarmById", farmId)
         local farmName = type(farm) == "table" and type(farm.name) == "string" and farm.name or nil
-        local header = G5Json.encode({farmId = farmId, farmName = farmName})
+        -- session: the bridge must not file one map's list under the next map's save
+        local header = G5Json.encode({farmId = farmId, farmName = farmName, session = self.session})
         scan = {fields = fields, i = 1, header = header, heads = {}, outlines = {}, key = {header}}
         self.fieldScan = scan
     end

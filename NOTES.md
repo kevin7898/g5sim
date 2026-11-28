@@ -228,6 +228,11 @@ from `FieldPathPrivateIntegration.lua`:
   (layers.js `overlapOf`, 8 m buckets, one-winding fill); the bridge's 1 m grid still gives overlap area and draws far
   tiles.
 
+- **Map motion between reports** (2026-11-28): position was carried forward between the 4 Hz frames but heading was not,
+  so the heading-up map rotated in 4 steps a second, and a re-sent frame (guid, providers) snapped the pose back.
+  guidance.js now predicts along an arc (yaw rate over 0.8 s, since the mod writes whole-degree headings), eases the
+  error out over 160 ms and ignores repeated readings (tests/motion_test.js).
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

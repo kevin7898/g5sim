@@ -46,10 +46,7 @@
     const v = d.vehicle;
     if (d.state !== 'vehicle' || !v || v.x === undefined) { pose.ok = false; $('trackWidthNotice').hidden = true; return; }
     const imps = d.implements || [];
-    pose.ok = true;
-    pose.x = v.x; pose.z = v.z; pose.h = v.heading || 0;
-    pose.speed = v.speed || 0; pose.dir = v.dir < 0 ? -1 : 1;
-    pose.t = performance.now();
+    newReading(d, v);
     pose.width = imps.reduce((m, i) => Math.max(m, i.width || 0), 0);
     pose.recording = !!(d.work && d.work.recording);
     pose.farmland = v.farmland; pose.onField = !!v.onField;
@@ -103,11 +100,43 @@
     fetch('/api/course').then(r => r.json()).then(c => { if (courseKey === key) course = c; }).catch(() => { courseKey = null; });
   }
 
+  // ---------------------------------------------------------------- smooth motion between game updates
+  // The game reports 4 times a second. Between reports the pose is carried on along an arc (speed plus yaw rate,
+  // so the map turns smoothly instead of in steps), and what a new report disagrees by is eased out, not jumped.
+  const motion = { samples: [], yaw: 0, off: { x: 0, z: 0, h: 0 }, key: null };
+  const YAW_WINDOW = 0.8, EASE_MS = 160, MAX_PREDICT = 0.5;     // s of history for yaw rate (heading is whole degrees)
+  const turnOf = (a, b) => ((b - a + 540) % 360) - 180;
+  function predict(dt) {
+    const h = pose.h + motion.yaw * dt, f = fwdOf(pose.h + motion.yaw * dt / 2), m = pose.speed / 3.6 * dt * pose.dir;
+    return { x: pose.x + f.x * m, z: pose.z + f.z * m, h };
+  }
   function livePose() {
     if (!pose.ok) return null;
-    const dt = Math.min(0.5, (performance.now() - pose.t) / 1000);
-    const f = fwdOf(pose.h), m = pose.speed / 3.6 * dt * pose.dir;
-    return { x: pose.x + f.x * m, z: pose.z + f.z * m, h: pose.h };
+    const age = performance.now() - pose.t, p = predict(Math.min(MAX_PREDICT, age / 1000)), k = Math.exp(-age / EASE_MS);
+    return { x: p.x + motion.off.x * k, z: p.z + motion.off.z * k, h: (p.h + motion.off.h * k + 360) % 360 };
+  }
+  // A frame repeats (the bridge re-sends the latest one for other news): only a new reading moves the pose.
+  function newReading(d, v) {
+    const key = `${d.session}|${d.seq}|${v.x}|${v.z}|${v.heading}`;
+    if (pose.ok && key === motion.key) return;
+    motion.key = key;
+    const now = performance.now(), shown = pose.ok ? livePose() : null;
+    const at = Number.isFinite(d.time) ? d.time / 1000 : now / 1000;
+    const next = { at, h: v.heading || 0, id: v.id };
+    const last = motion.samples[motion.samples.length - 1];
+    if (!pose.ok || !last || last.id !== next.id || !(at > last.at) || at - last.at > 1) motion.samples = [];
+    motion.samples.push(next);
+    while (motion.samples.length > 2 && at - motion.samples[1].at >= YAW_WINDOW) motion.samples.shift();
+    const first = motion.samples[0], span = at - first.at;
+    const yaw = span > 0.05 ? turnOf(first.h, next.h) / span : 0;
+    motion.yaw = Math.abs(yaw) <= 90 && (v.speed || 0) > 0.3 ? yaw : 0;
+    pose.ok = true;
+    pose.x = v.x; pose.z = v.z; pose.h = v.heading || 0;
+    pose.speed = v.speed || 0; pose.dir = v.dir < 0 ? -1 : 1;
+    pose.t = now;
+    const off = shown ? { x: shown.x - pose.x, z: shown.z - pose.z, h: turnOf(pose.h, shown.h) } : null;
+    // a teleport, a reset or a new machine is shown at once
+    motion.off = off && Math.hypot(off.x, off.z) < 5 && Math.abs(off.h) < 30 ? off : { x: 0, z: 0, h: 0 };
   }
 
   // ---------------------------------------------------------------- guidance math

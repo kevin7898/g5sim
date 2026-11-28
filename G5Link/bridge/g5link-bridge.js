@@ -264,6 +264,7 @@ let lastSeqAt = 0;
 const clients = new Set();
 
 function broadcast() {
+  if (guidShared) latest.guid = guidShared;
   const payload = 'data: ' + JSON.stringify(latest) + '\n\n';
   for (const res of clients) res.write(payload);
 }
@@ -487,6 +488,20 @@ function syncRx() {
 // ---------------------------------------------------------------- AutoTrac guidance (to the mod's Steering.lua)
 // The display posts its selected track, spacing, shift and Turn Automation settings; the mod reads guidance.xml.
 let guidanceState = null, guidanceV = 0, guidanceKey = '';
+// The guidance settings every screen shares (selected track, spacing, shift, Turn Automation, Steer ON, sensitivity):
+// whichever screen changes them publishes them here, and each frame carries them back as `guid`. `boot` tells the
+// screens apart one bridge run from the next.
+const guidanceBoot = Date.now().toString(36);
+let guidShared = null, guidSharedKey = '';
+function setSharedGuidance(s) {
+  if (!s || typeof s.save !== 'string' || !s.values || typeof s.values !== 'object' || Array.isArray(s.values)) return;
+  const key = JSON.stringify([s.save, s.values]);
+  if (key === guidSharedKey) return;
+  guidSharedKey = key;
+  guidShared = { boot: guidanceBoot, n: (guidShared ? guidShared.n : 0) + 1, save: s.save.slice(0, 80), values: s.values };
+  latest.guid = guidShared;
+  broadcast();
+}
 function setGuidance(g) {
   const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
   const t = g && g.track && num(g.track.ax, -1e6, 1e6) !== null && num(g.track.az, -1e6, 1e6) !== null && num(g.track.h, -720, 720) !== null
@@ -1473,9 +1488,14 @@ const server = http.createServer((req, res) => {
   if (req.url === '/api/guidance') {
     if (req.method === 'GET') return void res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ guidance: guidanceState }));
     let body = '';
-    req.on('data', d => { body += d; if (body.length > 8192) req.destroy(); });
+    req.on('data', d => { body += d; if (body.length > 65536) req.destroy(); });
     req.on('end', () => {
-      try { const g = setGuidance(JSON.parse(body || '{}')); res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, guidance: g })); }
+      try {
+        const posted = JSON.parse(body || '{}');
+        const g = setGuidance(posted);
+        setSharedGuidance(posted.shared);
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, guidance: g, guid: guidShared && { boot: guidShared.boot, n: guidShared.n } }));
+      }
       catch (e) { res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: false, error: e.message })); }
     });
     return;

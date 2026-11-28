@@ -214,6 +214,14 @@ from `FieldPathPrivateIntegration.lua`:
   The coverage recorder uses its crop (when the machine has none) and its variety (operation id `seeding:<crop>:<variety>`).
   A fixed field in Work Setup overrides the field under the machine for tracks and the Location module.
 
+- **Shared guidance settings** (2026-11-28): selected track, last track per field, spacing (and rows mode), shift,
+  Turn Automation, Steer ON and sensitivity are one set for all screens (before, each browser kept its own and
+  AutoTrac followed whichever posted last: PC 10.7 m Track 1 against iPad 8.8 m Track 2, 2.8 m apart). A screen posts
+  them with POST /api/guidance (`shared`), the bridge stamps `{boot, n, save, values}` and puts it on every frame as
+  `guid`; a screen adopts a newer one (never posting it back), ignores frames while its own post is in flight, and
+  publishes nothing before its first vehicle frame. Zoom and view stay per screen. Held in memory: after a bridge
+  restart the first screen to change something sets it.
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

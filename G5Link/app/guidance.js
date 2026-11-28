@@ -42,6 +42,7 @@
     if (window.G5StarFire) G5StarFire.onTelemetry(d);
     if (window.G5AutoTrac) G5AutoTrac.onTelemetry(d);
     if (d.ops && d.ops.fields !== T.version) loadTracks();
+    adoptGuidance(d);
     const v = d.vehicle;
     if (d.state !== 'vehicle' || !v || v.x === undefined) { pose.ok = false; $('trackWidthNotice').hidden = true; return; }
     const imps = d.implements || [];
@@ -251,15 +252,46 @@
   const lenText = m => metric('distance') ? `${m.toFixed(3)}m` : `${(m * 3.28084).toFixed(3)}ft`;
   // AutoTrac in the mod steers to what this display shows: send the selected track, spacing, shift and the
   // Turn Automation settings to the bridge (guidance.xml) whenever they change.
+  // Every screen shares one set of these (the bridge holds them and puts them on each frame as `guid`), so the PC
+  // and the iPad always show, and AutoTrac steers, the same line. Zoom and view stay per screen.
+  const SHARED = ['currentId', 'lastByField', 'spacing', 'spacingMode', 'rows', 'rowWidth', 'widthTrack', 'shift', 'turn', 'steerOn', 'sens'];
+  // ready: a vehicle frame has been seen (never publish before knowing what the others have)
+  const sync = { ready: false, save: null, boot: null, n: 0, inflight: 0 };
   let sentKey = '';
-  function sendGuidance() {
+  function guidanceBody() {
     const t = currentTrack();
-    const body = { track: t ? { id: t.id, name: t.name, ax: t.ax, az: t.az, h: t.h } : null, spacing: spacing(), shift: G.shift || 0, turn: G.turn,
-      steerOn: G.steerOn !== false, sens: G.sens || 70 };
-    const key = JSON.stringify(body);
+    return { track: t ? { id: t.id, name: t.name, ax: t.ax, az: t.az, h: t.h } : null, spacing: spacing(), shift: G.shift || 0, turn: G.turn,
+      steerOn: G.steerOn !== false, sens: G.sens || 70,
+      shared: { save: sync.save, values: Object.fromEntries(SHARED.map(k => [k, G[k] ?? null])) } };
+  }
+  function sendGuidance() {
+    if (!sync.ready) return;
+    const key = JSON.stringify(guidanceBody());
     if (key === sentKey) return;
     sentKey = key;
-    fetch('/api/guidance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: key }).catch(() => { sentKey = ''; });
+    sync.inflight++;
+    fetch('/api/guidance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: key })
+      .then(r => r.json())
+      .then(r => { if (r.guid) { if (r.guid.boot !== sync.boot) { sync.boot = r.guid.boot; sync.n = 0; } sync.n = Math.max(sync.n, r.guid.n); } })
+      .catch(() => { sentKey = ''; })
+      .finally(() => { sync.inflight--; });
+  }
+  // Take what another screen set. Adopting never publishes, so screens can't bounce changes between each other;
+  // while our own change is still on its way, frames carry older values and are ignored.
+  function adoptGuidance(d) {
+    if (d.state !== 'vehicle') return;
+    sync.save = d.game?.save || 'unsaved';
+    const g = d.guid;
+    sync.ready = true;
+    if (!g || g.save !== sync.save || sync.inflight) return;
+    if (g.boot === sync.boot && g.n <= sync.n) return;
+    sync.boot = g.boot; sync.n = g.n;
+    const before = G.currentId;
+    for (const k of SHARED) if (k in g.values) G[k] = g.values[k];
+    if (!G.lastByField) G.lastByField = {};
+    sentKey = JSON.stringify(guidanceBody());
+    save();
+    if (G.currentId !== before) renderTrackList();
   }
   // Swap Track: the next track in this field (or every track when the field has none), as the G5's SWAP TRACK key
   function swapTrack() {

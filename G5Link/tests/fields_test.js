@@ -199,6 +199,16 @@ try {
   near(store2.records(SAVE, '1').find(r => r.kind === 'seeding').coveredHa, 1.08 + 0.324, 0.05, 'records rebuilt after reload');
   store2.removeBoundary(SAVE, 'u1', 1);
   check(!store2.field(SAVE, 'u1'), 'removing the last boundary removes the custom field');
+  // the mod's thinned outline (a subset of the points) replaces the stored game boundary; a reshaped field adds one
+  const thin = new FieldStore({ dir: tmp, persist: false });
+  const dense = [[0, 0], [50, 0.4], [100, 0], [100, 100], [0, 100]];
+  const fieldOf = polygon => ({ farmId: 1, fields: [{ id: 5, farmland: 5, owner: 1, polygon }] });
+  thin.importGame('thin', fieldOf(dense));
+  thin.importGame('thin', fieldOf(rect(0, 0, 100, 100)));
+  const kept = thin.db('thin').fields['5'].boundaries;
+  check(kept.length === 1 && kept[0].polygon.length === 4 && kept[0].v === 1, 'a thinned outline replaces the boundary in place');
+  thin.importGame('thin', fieldOf(rect(0, 0, 120, 100)));
+  check(thin.db('thin').fields['5'].boundaries.length === 2, 'a reshaped field still adds a version');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

@@ -91,6 +91,9 @@ function G5Link:loadMap(name)
     self.economyTimer = G5Link.ECONOMY_INTERVAL - 3000   -- first write shortly after loading
     self.fieldTimer = G5Link.FIELD_CHECK_INTERVAL  -- first check on the first update (fields are empty during loadMap)
     self.fieldsKey = nil
+    self.fieldsPending = false
+    self.fieldScan = nil
+    self.outlineCache = {}
 
     self.writeTimer = 0
     self.cmdTimer = 0
@@ -266,8 +269,8 @@ function G5Link:update(dt)
         end
     end
     self.fieldTimer = self.fieldTimer + dt
-    if self.fieldTimer >= G5Link.FIELD_CHECK_INTERVAL then
-        self.fieldTimer = 0
+    if self.fieldTimer >= G5Link.FIELD_CHECK_INTERVAL or self.fieldsPending then
+        if not self.fieldsPending then self.fieldTimer = 0 end
         local ok, err = pcall(self.writeFields, self)
         if not ok and not self.fieldErrorLogged then
             self.fieldErrorLogged = true
@@ -1327,7 +1330,8 @@ function G5Link:getFieldIdAt(x, z)
     local field = call(farmland, "getField")
     id = mapFieldId(field)
     if id == nil then return nil end
-    local polygon = fieldOutline(field)
+    local cached = self.outlineCache and self.outlineCache[field]
+    local polygon = cached and cached.points or fieldOutline(field)
     if #polygon < 3 then return nil end
     local inside = false
     local a = polygon[#polygon]
@@ -1406,41 +1410,133 @@ function G5Link:getFarmId()
     return id
 end
 
--- fields.json for the Ops Center: map fields with their native outlines, acreage and ownership.
-function G5Link:writeFields()
-    local fields = mapFields()
-    if #fields == 0 then
-        return  -- empty during loading; retried on the next check
+-- Outlines are read from the map's nodes, thinned and encoded once per field, then reused. Some maps have hundreds
+-- of fields with hundreds of thousands of points; doing that every check stalled the game every 10 seconds.
+G5Link.OUTLINE_TOLERANCE = 1.0   -- m (Douglas-Peucker; map outlines are stair-stepped at about this size)
+G5Link.OUTLINE_BUDGET = 1500     -- work per frame: raw outline points read, plus CHECK_COST per field looked at
+G5Link.CHECK_COST = 25
+G5Link.OUTLINE_SAMPLES = 8       -- corners compared on each check to notice a reshaped field
+
+local function outlineSignature(nodes)
+    local n = #nodes
+    local parts = {n}
+    local samples = math.min(n, G5Link.OUTLINE_SAMPLES)
+    for i = 0, samples - 1 do
+        local x, z = nodePos(nodes[math.floor(i * n / samples) + 1])
+        parts[#parts + 1] = x ~= nil and string.format("%.1f,%.1f", x, z) or "?"
     end
-    local farmId = self:getFarmId()
-    -- farm name for the Ops Center's Client > Farm > Field naming (Farm.name; unverified field, guarded)
-    local farm = call(g_farmManager, "getFarmById", farmId)
-    local farmName = type(farm) == "table" and type(farm.name) == "string" and farm.name or nil
-    local out = {farmId = farmId, farmName = farmName, fields = {}}
-    for _, field in ipairs(fields) do
+    return table.concat(parts, ";")
+end
+
+-- Douglas-Peucker on a closed ring, without recursion
+local function thinOutline(points, tolerance)
+    local n = #points
+    if n <= 8 then return points end
+    local keep = {[1] = true, [n + 1] = true}
+    local stack = {{1, n + 1}}
+    local limit = tolerance * tolerance
+    while #stack > 0 do
+        local span = table.remove(stack)
+        local first, last = span[1], span[2]
+        local a, b = points[first], points[(last - 1) % n + 1]
+        local ax, az = a[1], a[2]
+        local dx, dz = b[1] - ax, b[2] - az
+        local len = dx * dx + dz * dz
+        local worst, at = limit, nil
+        for i = first + 1, last - 1 do
+            local px, pz = points[i][1] - ax, points[i][2] - az
+            local t = len > 0 and math.max(0, math.min(1, (px * dx + pz * dz) / len)) or 0
+            local ex, ez = px - t * dx, pz - t * dz
+            local d = ex * ex + ez * ez
+            if d > worst then worst, at = d, i end
+        end
+        if at ~= nil then
+            keep[at] = true
+            stack[#stack + 1] = {first, at}
+            stack[#stack + 1] = {at, last}
+        end
+    end
+    local out = {}
+    for i = 1, n do
+        if keep[i] then out[#out + 1] = points[i] end
+    end
+    return #out >= 3 and out or points
+end
+
+local function outlineNodes(field)
+    return call(field, "getPolygonPoints") or field.polygonPoints or {}
+end
+
+-- fields.json for the Ops Center: map fields with their outlines, acreage and ownership. A pass over the fields
+-- starts every 10 s and is spread over frames (fieldsPending), a slice of OUTLINE_BUDGET work per call; the file is
+-- rewritten only when something in it changed.
+function G5Link:writeFields()
+    self.outlineCache = self.outlineCache or {}
+    local scan = self.fieldScan
+    if scan == nil then
+        local fields = mapFields()
+        if #fields == 0 then
+            return  -- empty during loading; retried on the next check
+        end
+        local farmId = self:getFarmId()
+        -- farm name for the Ops Center's Client > Farm > Field naming (Farm.name; unverified field, guarded)
+        local farm = call(g_farmManager, "getFarmById", farmId)
+        local farmName = type(farm) == "table" and type(farm.name) == "string" and farm.name or nil
+        local header = G5Json.encode({farmId = farmId, farmName = farmName})
+        scan = {fields = fields, i = 1, header = header, heads = {}, outlines = {}, key = {header}}
+        self.fieldScan = scan
+    end
+
+    local budget = G5Link.OUTLINE_BUDGET
+    while scan.i <= #scan.fields and budget > 0 do
+        local field = scan.fields[scan.i]
+        scan.i = scan.i + 1
         local id = mapFieldId(field)
         if id ~= nil then
-            local farmlandId = fieldFarmlandId(field)
-            local owner = farmlandId and call(g_farmlandManager, "getFarmlandOwner", farmlandId) or nil
-            local poly = fieldOutline(field)
-            for _, point in ipairs(poly) do point[1], point[2] = round(point[1], 1), round(point[2], 1) end
-            local name = field.name or call(field, "getName")
-            local area = call(field, "getAreaHa") or field.areaHa
-            local x, z = call(field, "getCenterOfFieldWorldPosition")
-            if #poly >= 3 then
-                out.fields[#out.fields + 1] = {
+            local nodes = outlineNodes(field)
+            local signature = outlineSignature(nodes)
+            budget = budget - G5Link.CHECK_COST
+            local cached = self.outlineCache[field]
+            if cached == nil or cached.signature ~= signature then
+                budget = budget - #nodes
+                local points = fieldOutline(field)
+                for _, point in ipairs(points) do point[1], point[2] = round(point[1], 1), round(point[2], 1) end
+                points = thinOutline(points, G5Link.OUTLINE_TOLERANCE)
+                cached = {signature = signature, points = points, json = #points >= 3 and G5Json.encode(points) or nil}
+                self.outlineCache[field] = cached
+            end
+            if cached.json ~= nil then
+                local farmlandId = fieldFarmlandId(field)
+                local owner = farmlandId and call(g_farmlandManager, "getFarmlandOwner", farmlandId) or nil
+                local name = field.name or call(field, "getName")
+                local area = call(field, "getAreaHa") or field.areaHa
+                local x, z = call(field, "getCenterOfFieldWorldPosition")
+                local head = G5Json.encode({
                     id = id, name = type(name) == "string" and name ~= tostring(id) and name or nil,
                     areaHa = type(area) == "number" and round(area, 3) or nil,
-                    farmland = farmlandId, owner = owner, x = round(x or field.posX, 1), z = round(z or field.posZ, 1),
-                    polygon = poly
-                }
+                    farmland = farmlandId, owner = owner, x = round(x or field.posX, 1), z = round(z or field.posZ, 1)
+                })
+                local n = #scan.heads + 1
+                scan.heads[n], scan.outlines[n] = head, cached.json
+                scan.key[#scan.key + 1] = head
+                scan.key[#scan.key + 1] = cached.signature
             end
         end
     end
-    if #out.fields == 0 then return end
-    local body = G5Json.encode(out)
-    if body ~= self.fieldsKey and self:writeTextFile(self.fieldsPath, body) then
-        self.fieldsKey = body
+
+    self.fieldsPending = scan.i <= #scan.fields
+    if self.fieldsPending then return end
+    self.fieldScan = nil
+    if #scan.heads == 0 then return end
+    local key = table.concat(scan.key, "|")
+    if key == self.fieldsKey then return end
+    local list = {}
+    for i, head in ipairs(scan.heads) do
+        list[i] = string.sub(head, 1, -2) .. ',"polygon":' .. scan.outlines[i] .. "}"
+    end
+    local body = string.sub(scan.header, 1, -2) .. ',"fields":[' .. table.concat(list, ",") .. "]}"
+    if self:writeTextFile(self.fieldsPath, body) then
+        self.fieldsKey = key
     end
 end
 

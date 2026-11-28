@@ -175,7 +175,14 @@ class FieldStore {
       if (!d.settings.importGame) continue;
       const lastGame = [...f.boundaries].reverse().find(b => b.source === 'game');
       const poly = round1(gf.polygon);
-      if (!lastGame || JSON.stringify(lastGame.polygon) !== JSON.stringify(poly)) {
+      // The same outline with fewer of its points (the mod thins dense map outlines) replaces it in place: a second
+      // version of every field would only double the file.
+      const has = lastGame && poly.length < lastGame.polygon.length ? new Set(lastGame.polygon.map(String)) : null;
+      if (has && poly.every(point => has.has(String(point)))) {
+        lastGame.polygon = poly;
+        lastGame.areaHa = +(polygonArea(poly) / 10000).toFixed(3);
+        changed = true;
+      } else if (!lastGame || JSON.stringify(lastGame.polygon) !== JSON.stringify(poly)) {
         const v = f.boundaries.reduce((max, boundary) => Math.max(max, boundary.v), 0) + 1;
         f.boundaries.push({ v, source: 'game', polygon: poly, areaHa: +(polygonArea(poly) / 10000).toFixed(3), at: Date.now() });
         changed = true;

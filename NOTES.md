@@ -233,6 +233,12 @@ from `FieldPathPrivateIntegration.lua`:
   guidance.js now predicts along an arc (yaw rate over 0.8 s, since the mod writes whole-degree headings), eases the
   error out over 160 ms and ignores repeated readings (tests/motion_test.js).
 
+- **fields.json stall** (2026-11-28): every 10 s the mod read and encoded all outlines (390 fields, 419k points, 6.5 MB;
+  about 700 ms in Lua 5.1), a visible stutter. Outlines are now read once per field, thinned to 1 m and cached
+  (signature = point count + 8 sampled corners), and each check is spread over frames (`OUTLINE_BUDGET`). Same data in
+  Lua 5.1: first pass 168 frames, worst 19 ms; later checks 7 frames, worst 4 ms; file 1.7 MB. The bridge replaces a
+  game boundary in place when the new outline is a subset of its points. **Not yet checked in game.**
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

@@ -40,7 +40,7 @@
     { id: 'loss', key: 'loss', kinds: ['harvest'], good: 'low', label: () => 'Grain Loss', ...pct, digits: 2 },
     { id: 'rate', key: 'rate', kinds: ['seeding', 'application'], good: 'none',
       label: meta => meta && meta.kind === 'seeding' ? 'Seeding Rate' : 'Applied Rate',
-      unit: meta => rateUnit(meta), conv: (v, meta) => rateConv(v, meta), digits: () => 0 },
+      unit: meta => rateUnit(meta), conv: (v, meta) => rateConv(v, meta), digits: () => /seed/i.test(rateUnit(S.meta)) ? 0 : 1 },
     { id: 'singulation', key: 'singulation', kinds: ['seeding'], good: 'high', label: () => 'Singulation', ...pct },
     { id: 'skips', key: 'skips', kinds: ['seeding'], good: 'low', label: () => 'Skips', ...pct, digits: 2 },
     { id: 'doubles', key: 'doubles', kinds: ['seeding'], good: 'low', label: () => 'Doubles', ...pct, digits: 2 },
@@ -371,9 +371,13 @@
     }
     let r = null;
     if (lo <= hi) {
-      if (hi - lo < 1e-9) { lo -= 0.5; hi += 0.5; }
-      const step = niceStep(hi - lo), start = Math.floor(lo / step) * step;
-      r = { lo: start, step, n: Math.min(10, Math.max(1, Math.ceil((hi - start) / step))) };
+      // never finer than the labels can show, and one entry when every value reads the same
+      const unit = Math.pow(10, -digitsOf(L));
+      if (hi - lo < unit) r = { lo: lo - unit / 2, step: Math.max(hi - lo, 0) + unit, n: 1, single: (lo + hi) / 2 };
+      else {
+        const step = Math.max(unit, niceStep(hi - lo)), start = Math.floor(lo / step) * step;
+        r = { lo: start, step, n: Math.min(10, Math.max(1, Math.ceil((hi - start) / step - 1e-9))) };
+      }
     }
     S.range = { key, r };
     return S.range;
@@ -416,13 +420,15 @@
       if (!r) rows = '<div class="ml-none">No data yet</div>';
       else {
         const d = digitsOf(L);
-        for (let i = r.n - 1; i >= 0; i--) {
+        if (r.single !== undefined) rows = `<div class="ml-row"><i style="background:${colorIndex(0, 1, L.good)}"></i><span>${fmt(r.single, d)}</span></div>`;
+        else for (let i = r.n - 1; i >= 0; i--) {
           const a = r.lo + i * r.step, b = a + r.step;
           rows += `<div class="ml-row"><i style="background:${colorIndex(i, r.n, L.good)}"></i><span>${fmt(a, d)} – ${fmt(b, d)}</span></div>`;
         }
-        rows += `<div class="ml-unit">${esc(L.unit(S.meta))}</div>`;
+        if (L.unit(S.meta)) rows += `<div class="ml-unit">${esc(L.unit(S.meta))}</div>`;
       }
     }
+    $('mlRows').classList.toggle('ranges', /ml-row/.test(rows) && !!L.key);
     setHtml($('mlRows'), rows);
     $('mlNew').disabled = data.state !== 'vehicle';
   }

@@ -29,6 +29,13 @@ const PROCESSING_GAP_FLEET = 1100; // ms, longest interval between two 2 Hz samp
 // without a confirmation (end of crop, tool lifted) nothing is painted.
 const UNCONFIRMED_M = 4;        // m the work area may move without a confirmation
 const UNCONFIRMED_MS = 6000;    // ms (4 m at about 2.4 km/h)
+// The game takes seed from the tank only when the drill has changed the ground, so a falling seed level proves work
+// even when the work area's processing bit stays off (seen with an air cart and SDX drill: 30 s planting, no bit,
+// 17.8 L used). Held this long between drops (levels arrive rounded to 0.1 L).
+const SEED_PROOF_MS = 1500;
+const MAX_SEED_STEP = 100;      // L between reports; more is unloading or refilling a cart, not planting
+const seedLevel = t => (t.implements || []).reduce((sum, impl) => sum + (impl.fills || [])
+  .reduce((s, f) => s + (/^SEED/.test(f.type || '') && Number.isFinite(f.level) ? f.level : 0), 0), 0);
 const FLUSH_MS = 2000;
 const FRAME_LIMIT = 20000;      // frames per /api/map/frames response
 
@@ -431,6 +438,13 @@ class CoverageStore {
   queueGround(t, source, id, ms, now) {
     const prev = ms.received, v = t.vehicle;
     if (prev?.source === source && t.seq != null && prev.t.seq === t.seq) return;
+    const level = seedLevel(t), used = ms.seed !== undefined ? ms.seed - level : 0;
+    ms.seed = level;
+    if (used > 0.05 && used <= MAX_SEED_STEP) ms.seedAt = t.time;
+    if (t.time - ms.seedAt >= 0 && t.time - ms.seedAt <= SEED_PROOF_MS) {
+      t = { ...t, implements: t.implements.map(impl => impl.operation === 'seeding' && impl.processing
+        ? { ...impl, processing: impl.processing.map((bit, i) => bit || !!impl.areas?.[i]) } : impl) };
+    }
     if (prev && (prev.source !== source || prev.t.activeWork?.id !== t.activeWork?.id ||
         prev.t.work?.counterEpoch !== t.work?.counterEpoch || Math.hypot(v.x - prev.t.vehicle.x, v.z - prev.t.vehicle.z) > MAX_STEP ||
         !(t.time > prev.t.time && t.time - prev.t.time <= MAX_FRAME_GAP))) {

@@ -250,6 +250,13 @@ from `FieldPathPrivateIntegration.lua`:
   with the conversion's own number (1-390) and puts up to 14 fields on one parcel; the in-game map shows the parcel
   number. The bridge names "N (fieldNNN)" fields by parcel (`FieldStore.gameName`); ids are unchanged.
 
+- **Seeding without the processing bit** (2026-11-28): an SDX drill on a Concord 2300 air cart planted for 30 s with
+  processing "0" in every report while the cart used 17.8 L (expected 17.4). The recorder now treats a falling SEED*
+  fill level (any implement, 0.05-100 L between reports, held 1.5 s) as proof of work for seeding tools. Why the bit
+  stays off is unknown. Very low seed rates (canola) may record in pieces, as levels arrive rounded to 0.1 L.
+- **Legends**: ranges are never finer than the label decimals, identical values show as one entry, and the small run
+  page map shows only the key (two columns) and New Work.
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

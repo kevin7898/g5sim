@@ -240,6 +240,28 @@ const eq = (a, b, label) => check(a === b, `${label}: expected ${b}, got ${a}`);
   near(lobes.reduce((area, q) => area + quadArea(q), 0), 1, 0.001, 'area of both pivot lobes');
 }
 
+// A drill whose processing bit stays off while seed leaves an air cart (another implement) is still mapped.
+{
+  const at = (seq, level) => {
+    const t = frame({ x: seq * 0.8, z: 0, heading: 90, active: [true], speed: 11.9 });
+    t.time = seq * 250;
+    t.seq = seq;
+    Object.assign(t.vehicle, { onField: true, motorOn: true, dir: 1 });
+    Object.assign(t.implements[0], { id: 'drill', operation: 'seeding', canTurnOn: true, turnedOn: true, processing: [false] });
+    t.implements.push({ id: 'cart', fills: [{ type: 'SEED_WHEAT', level }], areas: [], processing: [] });
+    return t;
+  };
+  const store = new CoverageStore();
+  for (let seq = 1; seq <= 10; seq++) store.onFrame(at(seq, 7000 - seq * 0.3));
+  check(store.frames('seeding').frames.length >= 7, 'seed leaving the cart maps the pass: ' + store.frames('seeding').frames.length);
+  const idle = new CoverageStore();
+  for (let seq = 1; seq <= 10; seq++) idle.onFrame(at(seq, 7000));
+  eq(idle.frames('seeding').seq, 0, 'no seed used and no processing bit paints nothing');
+  const filling = new CoverageStore();
+  for (let seq = 1; seq <= 10; seq++) filling.onFrame(at(seq, 7000 - seq * 400));
+  eq(filling.frames('seeding').seq, 0, 'a cart being emptied is not planting');
+}
+
 // Observe a true gap, two fore-aft planes and a second operation during the same pass.
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'g5cov-planes-'));

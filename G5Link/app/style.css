@@ -178,6 +178,12 @@ button.run-block { cursor: grab; }
 .machine-map .map-btn { width: 41px; height: 41px; }
 .machine-map .map-btn svg { width: 22px; height: 22px; }
 .machine-map .map-legend { left: 10px; bottom: 60px; max-width: 178px; }
+/* the small map on run pages: just the key and New Work; ten colour ranges sit in two columns so it fits */
+.machine-map:not(.full) .map-legend { width: auto; max-width: calc(100% - 20px); }
+.machine-map:not(.full) .ml-title, .machine-map:not(.full) .ml-layer, .machine-map:not(.full) .ml-op { display: none; }
+.machine-map:not(.full) .ml-rows.ranges { display: grid; grid-template-columns: max-content max-content; grid-template-rows: repeat(5, 19px) auto; grid-auto-flow: column; column-gap: 14px; }
+.machine-map:not(.full) .ml-rows .ml-row { white-space: nowrap; gap: 5px; }
+.machine-map:not(.full) .ml-rows.ranges .ml-unit { grid-row: 6; grid-column: 1 / -1; }
 .machine-map .map-note { left: auto; bottom: 62px; right: 10px; transform: none; max-width: calc(100% - 200px); white-space: normal; font-size: var(--fs-sm); }
 .machine-map:not(.full) .map-gc { display: none; }
 .machine-side > .module { overflow: auto; }

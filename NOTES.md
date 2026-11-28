@@ -222,6 +222,12 @@ from `FieldPathPrivateIntegration.lua`:
   publishes nothing before its first vehicle frame. Zoom and view stay per screen. Held in memory: after a bridge
   restart the first screen to change something sets it.
 
+- **Guidance map speed and overlap** (2026-11-28): a map with 390 fields / 419k outline points stuttered (about 28 ms a
+  redraw on the outlines alone). guidance.js `outlineOf` boxes and thins each outline once (Douglas-Peucker 1.5 m,
+  32k points) and culls by box. Overlap near the view is the exact intersection of swath quads from different passes
+  (layers.js `overlapOf`, 8 m buckets, one-winding fill); the bridge's 1 m grid still gives overlap area and draws far
+  tiles.
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

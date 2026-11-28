@@ -78,7 +78,7 @@
   }
 
   function clearGrid() {
-    G.tiles.clear(); G.painted = 0; G.runs = null; G.key = ''; G.byTile.clear(); G.smooth = null;
+    G.tiles.clear(); G.painted = 0; G.runs = null; G.key = ''; G.byTile.clear(); G.smooth = null; G.buckets.clear(); G.over.clear();
   }
 
   // ---------------------------------------------------------------- coverage grid
@@ -86,7 +86,7 @@
   // 16 quads). Instead each frame is painted once into a 1 m grid that keeps the latest frame per cell
   // (like the bridge's overlap grid), and the map draws that grid as runs per row and color.
   const CELL = 1, TILE = 64;
-  const G = { tiles: new Map(), painted: 0, runs: null, key: '', builtAt: 0, byTile: new Map(), smooth: null };
+  const G = { tiles: new Map(), painted: 0, runs: null, key: '', builtAt: 0, byTile: new Map(), smooth: null, buckets: new Map(), over: new Map() };
   function inQuad(q, x, z) {
     let inside = false;
     for (let i = 0, j = 3; i < 4; j = i++) {
@@ -120,7 +120,7 @@
     for (; G.painted < stop; G.painted++) {
       const f = S.frames[G.painted];
       if (applied && !f.application) continue;
-      for (const q of f.q || []) paint(q, G.painted + 1);
+      for (const q of f.q || []) { paint(q, G.painted + 1); overlapOf(q, f.p); }
       // index the frame by the tile of its first quad's centre, for the smooth drawing near the view
       const q0 = f.q && f.q[0];
       if (q0) {
@@ -131,6 +131,73 @@
         list.push(G.painted + 1);
       }
     }
+  }
+  // Exact overlap shapes: where a swath quad crosses one from another pass. The 1 m grid (bridge) still gives the
+  // overlap area and draws it far from the view; near the view these replace its stair steps. BUCKET m spatial index.
+  const BUCKET = 8;
+  const side = (ax, az, bx, bz, px, pz) => (bx - ax) * (pz - az) - (bz - az) * (px - ax);   // > 0 inside a positive polygon
+  const signedArea = p => {
+    let a = 0;
+    for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; a += p[i] * p[j + 1] - p[j] * p[i + 1]; }
+    return a / 2;
+  };
+  const positive = q => {
+    if (signedArea(q) >= 0) return q;
+    const r = [];
+    for (let i = q.length - 2; i >= 0; i -= 2) r.push(q[i], q[i + 1]);
+    return r;
+  };
+  // Sutherland-Hodgman: polygon a clipped by the convex polygon b (both positive winding)
+  function clip(a, b) {
+    let out = a;
+    for (let i = 0; i < b.length && out.length; i += 2) {
+      const j = (i + 2) % b.length, ax = b[i], az = b[i + 1], bx = b[j], bz = b[j + 1];
+      if (ax === bx && az === bz) continue;
+      const next = [];
+      for (let k = 0; k < out.length; k += 2) {
+        const l = (k + 2) % out.length, px = out[k], pz = out[k + 1], qx = out[l], qz = out[l + 1];
+        const sp = side(ax, az, bx, bz, px, pz), sq = side(ax, az, bx, bz, qx, qz);
+        if (sp >= 0) next.push(px, pz);
+        if ((sp > 0 && sq < 0) || (sp < 0 && sq > 0)) { const t = sp / (sp - sq); next.push(px + (qx - px) * t, pz + (qz - pz) * t); }
+      }
+      out = next;
+    }
+    return out;
+  }
+  function overlapOf(quad, pass) {
+    const xs = [quad[0], quad[2], quad[4], quad[6]], zs = [quad[1], quad[3], quad[5], quad[7]];
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    if (!(x1 - x0 < 200 && z1 - z0 < 200)) return;
+    const item = { q: positive(quad), p: pass, x0, x1, z0, z1 };
+    const seen = new Set(), keys = [];
+    for (let bz = Math.floor(z0 / BUCKET); bz <= Math.floor(z1 / BUCKET); bz++) {
+      for (let bx = Math.floor(x0 / BUCKET); bx <= Math.floor(x1 / BUCKET); bx++) keys.push(bx + ',' + bz);
+    }
+    for (const key of keys) {
+      for (const other of G.buckets.get(key) || []) {
+        if (other.p === pass || seen.has(other)) continue;
+        seen.add(other);
+        if (other.x1 <= x0 || other.x0 >= x1 || other.z1 <= z0 || other.z0 >= z1) continue;
+        const shape = clip(item.q, other.q);
+        if (shape.length < 6 || signedArea(shape) < 0.01) continue;
+        const tile = Math.floor(shape[0] / (TILE * CELL)) + ',' + Math.floor(shape[1] / (TILE * CELL));
+        let list = G.over.get(tile);
+        if (!list) { list = []; G.over.set(tile, list); }
+        list.push(shape);
+      }
+    }
+    for (const key of keys) {
+      let list = G.buckets.get(key);
+      if (!list) { list = []; G.buckets.set(key, list); }
+      list.push(item);
+    }
+  }
+  function overlapShapes(tx, tz, k) {
+    const out = [];
+    for (let dz = -k; dz <= k; dz++) {
+      for (let dx = -k; dx <= k; dx++) for (const shape of G.over.get((tx + dx) + ',' + (tz + dz)) || []) out.push(shape);
+    }
+    return out;
   }
   // Near the view the map draws the recorded swath quads themselves (smooth edges, as before the grid), in the
   // (2 * SMOOTH + 1)^2 tiles around the view centre; the grid (runs, tile images) draws everything else.
@@ -416,7 +483,7 @@
 
   window.G5Layers = {
     onTelemetry, colorOf, layer, renderLegend,
-    frames: () => S.frames, overlap: () => S.overlap, version: () => S.version, coverageRuns, tileImages, smoothQuads, TILE, CELL,
+    frames: () => S.frames, overlap: () => S.overlap, version: () => S.version, coverageRuns, tileImages, smoothQuads, overlapShapes, TILE, CELL,
     COVER, OVER,
   };
   renderLegend();

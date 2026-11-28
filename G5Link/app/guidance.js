@@ -544,6 +544,36 @@
   }
 
   let lastDraw = 0;
+  // Map outlines can have thousands of points per field (one map: 390 fields, 418,000 points), far too many to walk
+  // every redraw. Each is boxed and thinned once (Douglas-Peucker, OUTLINE_TOL m) when first drawn.
+  const OUTLINE_TOL = 1.5;
+  const outlines = new WeakMap();
+  function outlineOf(polygon) {
+    let o = outlines.get(polygon);
+    if (o) return o;
+    o = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, points: polygon };
+    for (const [x, z] of polygon) { o.x0 = Math.min(o.x0, x); o.x1 = Math.max(o.x1, x); o.z0 = Math.min(o.z0, z); o.z1 = Math.max(o.z1, z); }
+    if (polygon.length > 8) {
+      const ring = [...polygon, polygon[0]], keep = new Uint8Array(ring.length);
+      keep[0] = keep[ring.length - 1] = 1;
+      const stack = [[0, ring.length - 1]];
+      while (stack.length) {
+        const [a, b] = stack.pop();
+        const [ax, az] = ring[a], [bx, bz] = ring[b], dx = bx - ax, dz = bz - az, len = dx * dx + dz * dz;
+        let worst = 0, at = -1;
+        for (let i = a + 1; i < b; i++) {
+          const t = len ? Math.max(0, Math.min(1, ((ring[i][0] - ax) * dx + (ring[i][1] - az) * dz) / len)) : 0;
+          const d = Math.hypot(ring[i][0] - ax - t * dx, ring[i][1] - az - t * dz);
+          if (d > worst) { worst = d; at = i; }
+        }
+        if (worst > OUTLINE_TOL) { keep[at] = 1; stack.push([a, at], [at, b]); }
+      }
+      o.points = ring.slice(0, -1).filter((q, i) => keep[i]);
+    }
+    outlines.set(polygon, o);
+    return o;
+  }
+
   function draw(ts) {
     requestAnimationFrame(draw);
     if (!$('map').offsetParent) return;                   // page not visible
@@ -654,7 +684,19 @@
       ctx.fillStyle = G5Layers.OVER; ctx.beginPath();
       for (const [x0, x1, z0] of ov.runs) {
         if (!near(x0, z0)) continue;
+        if (inSmooth(Math.floor(x0 / TM), Math.floor(z0 / TM))) continue;   // drawn as exact shapes below
         quadPath([x0, z0, x1, z0, x1, z0 + cell, x0, z0 + cell]);
+      }
+      // near the view: the exact shapes where passes cross (all one winding, so one fill is their union)
+      for (const shape of sm && G5Layers.overlapShapes ? G5Layers.overlapShapes(sm.tx, sm.tz, sm.k) : []) {
+        if (!near(shape[0], shape[1])) continue;
+        let pen = false;
+        for (let i = 0; i < shape.length; i += 2) {
+          const q = P(shape[i], shape[i + 1]);
+          if (!q) continue;
+          if (pen) ctx.lineTo(q.x, q.y); else { ctx.moveTo(q.x, q.y); pen = true; }
+        }
+        if (pen) ctx.closePath();
       }
       ctx.fill();
     }
@@ -675,9 +717,9 @@
     // Ops Center field boundaries (yellow) and a boundary being recorded (red)
     if (window.G5Bounds) {
       for (const fb of G5Bounds.fields()) {
-        const visible = (fb.center && near(fb.center.x, fb.center.z)) || fb.polygon.some(q => near(q[0], q[1]));
-        if (!visible) continue;
-        const pts = fb.polygon.map(q => P(q[0], q[1]));
+        const o = outlineOf(fb.polygon);
+        if (o.x1 < C.x - viewR || o.x0 > C.x + viewR || o.z1 < C.z - viewR || o.z0 > C.z + viewR) continue;
+        const pts = o.points.map(q => P(q[0], q[1]));
         pts.push(pts[0]);
         polyline(pts, 'rgba(255, 238, 63, .9)', 3);
       }

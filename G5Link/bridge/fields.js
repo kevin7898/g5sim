@@ -195,8 +195,17 @@ class FieldStore {
       }
       if (f.farmland !== gf.farmland || f.owner !== gf.owner) { f.farmland = gf.farmland; f.owner = gf.owner; changed = true; }
       if (!d.settings.importGame) continue;
-      const lastGame = [...f.boundaries].reverse().find(b => b.source === 'game');
       const poly = round1(gf.polygon);
+      // The map's outline is reference data: with this session's list, any other game outline (another map's, or
+      // before a reshape) goes instead of piling up as versions. The operator's own boundaries are untouched.
+      if (game.session !== undefined) {
+        const keep = JSON.stringify(poly), before = f.boundaries.length;
+        const gone = new Set(f.boundaries.filter(b => b.source === 'game' && JSON.stringify(b.polygon) !== keep).map(b => b.v));
+        f.boundaries = f.boundaries.filter(b => !gone.has(b.v));
+        if (gone.has(f.activeV)) delete f.activeV;
+        if (f.boundaries.length !== before) changed = true;
+      }
+      const lastGame = [...f.boundaries].reverse().find(b => b.source === 'game');
       // The same outline with fewer of its points (the mod thins dense map outlines) replaces it in place: a second
       // version of every field would only double the file.
       const has = lastGame && poly.length < lastGame.polygon.length ? new Set(lastGame.polygon.map(String)) : null;
@@ -205,16 +214,6 @@ class FieldStore {
         lastGame.areaHa = +(polygonArea(poly) / 10000).toFixed(3);
         changed = true;
       } else if (!lastGame || JSON.stringify(lastGame.polygon) !== JSON.stringify(poly)) {
-        // an older game outline that doesn't even touch the new one belonged to another map
-        if (game.session !== undefined) {
-          const box = p => [Math.min(...p.map(q => q[0])), Math.max(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[1]))];
-          const n = box(poly);
-          f.boundaries = f.boundaries.filter(b => {
-            if (b.source !== 'game') return true;
-            const o = box(b.polygon);
-            return o[0] <= n[1] && o[1] >= n[0] && o[2] <= n[3] && o[3] >= n[2];
-          });
-        }
         const v = f.boundaries.reduce((max, boundary) => Math.max(max, boundary.v), 0) + 1;
         f.boundaries.push({ v, source: 'game', polygon: poly, areaHa: +(polygonArea(poly) / 10000).toFixed(3), at: Date.now() });
         changed = true;

@@ -97,6 +97,16 @@ function size() {
 }
 const toScreen = (x, z, s) => [(x - V.cx) * V.ppm * s.dpr + s.w / 2, (z - V.cz) * V.ppm * s.dpr + s.h / 2];
 const toWorld = (px, py) => { const s = size(); return [(px * s.dpr - s.w / 2) / (V.ppm * s.dpr) + V.cx, (py * s.dpr - s.h / 2) / (V.ppm * s.dpr) + V.cz]; };
+const boxes = new WeakMap();
+function boxOf(poly) {
+  let b = boxes.get(poly);
+  if (!b) {
+    b = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [x, z] of poly) { b[0] = Math.min(b[0], x); b[1] = Math.max(b[1], x); b[2] = Math.min(b[2], z); b[3] = Math.max(b[3], z); }
+    boxes.set(poly, b);
+  }
+  return b;
+}
 function fitTo(polys) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const p of polys) for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -381,12 +391,23 @@ function draw() {
 
   // labels
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `700 ${13 * s.dpr}px Noto Sans, sans-serif`;
-  for (const f of sm.fields) {
+  // short labels ("37" for "Field 37"), drawn only where the field is wide enough on screen and never on top of
+  // another label; fields you don't own are quieter
+  const placed = [];
+  for (const f of [...sm.fields].sort((a, b) => (owned(b) - owned(a)) || (b.areaHa || 0) - (a.areaHa || 0))) {
     if (!f.center || (onField && f.id === S.field)) continue;
+    const label = String(f.name).replace(/^Field\s+/i, '');
+    const mineF = owned(f) || !!f.lastWork;
+    ctx.font = `${mineF ? 800 : 600} ${(mineF ? 13 : 11) * s.dpr}px Noto Sans, sans-serif`;
+    const w = ctx.measureText(label).width, h = 15 * s.dpr;
+    const b = boxOf(f.polygon), [bx0, by0] = toScreen(b[0], b[2], s), [bx1, by1] = toScreen(b[1], b[3], s);
+    if (Math.abs(bx1 - bx0) < w + 6 * s.dpr || Math.abs(by1 - by0) < h) continue;
     const [px, py] = toScreen(f.center.x, f.center.z, s);
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(f.name, px + s.dpr, py + s.dpr);
-    ctx.fillStyle = '#fff'; ctx.fillText(f.name, px, py);
+    const r = [px - w / 2 - 3, py - h / 2, px + w / 2 + 3, py + h / 2];
+    if (placed.some(o => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1])) continue;
+    placed.push(r);
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(label, px + s.dpr, py + s.dpr);
+    ctx.fillStyle = mineF ? '#fff' : 'rgba(255,255,255,.7)'; ctx.fillText(label, px, py);
   }
 
   // proposal (from a previous operation) and drawing in progress
@@ -627,19 +648,24 @@ function renderMapList() {
   setHtml($('mapChips'), Object.entries(KIND).map(([k, l]) =>
     `<button class="chip ${S.workKind === k ? 'on' : ''}" data-kind="${k}"><i style="background:${KIND_COLOR[k]}"></i>${l}</button>`).join(''));
   const match = f => (!S.search || String(f.name).toLowerCase().includes(S.search)) && (!S.workKind || (f.lastWork && f.lastWork.kind === S.workKind));
-  const worked = sm.fields.filter(f => f.lastWork && match(f)), idle = sm.fields.filter(f => !f.lastWork && match(f));
+  // your fields (and any field you've worked) first, newest work on top; the rest of the map folds away
+  const recent = (a, b) => (b.lastWork?.day ?? -1) - (a.lastWork?.day ?? -1) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true });
+  const mine = sm.fields.filter(f => (owned(f) || f.lastWork) && match(f)).sort(recent);
+  const others = sm.fields.filter(f => !owned(f) && !f.lastWork && match(f));
+  const open = S.showOthers || !!S.search;
   const row = f => `<div class="row ${f.id === S.field ? 'on' : ''}" data-field="${esc(f.id)}">${shapeSvg(f.polygon, f.lastWork ? KIND_COLOR[f.lastWork.kind] : '#9a988d', 'ico')}
-    <div class="nm"><b>${esc(f.name)}</b><span>${f.lastWork ? `<i class="wk ${f.lastWork.kind}"></i>${esc(f.lastWork.title)}${dayTxt(f.lastWork.day) ? ' · ' + dayTxt(f.lastWork.day) : ''}` : esc(clientName() + ' | ' + (owned(f) ? farmName() : 'Not owned'))}</span></div>
+    <div class="nm"><b>${esc(f.name)}</b><span>${f.lastWork ? `<i class="wk ${f.lastWork.kind}"></i>${esc(f.lastWork.title)}${dayTxt(f.lastWork.day) ? ' · ' + dayTxt(f.lastWork.day) : ''}` : owned(f) ? 'No work recorded yet' : 'Not owned'}</span></div>
     <span class="num">${area(f.areaHa)}</span><span class="chev">›</span></div>`;
-  setHtml($('mapList'), (worked.length ? `<div class="group"><span>Worked (${worked.length})</span><span>Field Area</span></div>${worked.map(row).join('')}` : '')
-    + (idle.length ? `<div class="group"><span>No Work Recorded (${idle.length})</span><span>Field Area</span></div>${idle.map(row).join('')}` : '')
-    + (!worked.length && !idle.length ? `<p class="empty">${emptyFieldsText()}</p>` : ''));
+  setHtml($('mapList'), (mine.length ? `<div class="group"><span>My Fields (${mine.length})</span><span>Area</span></div>${mine.map(row).join('')}` : '')
+    + (others.length ? `<button class="group fold" data-others><span>${open ? '▾' : '▸'} Other Fields on the Map (${others.length})</span><span>${open ? 'Hide' : 'Show'}</span></button>${open ? others.map(row).join('') : ''}` : '')
+    + (!mine.length && !others.length ? `<p class="empty">${S.search || S.workKind ? 'No field matches.' : emptyFieldsText()}</p>` : ''));
 }
 const emptyFieldsText = () => S.summary && S.summary.settings && S.summary.settings.importGame === false
   ? 'No fields yet. Drive a field edge with the Boundary app on the G5 display, draw one on the map (Land > + Add), or create one from recorded coverage.'
   : 'Waiting for the game to send its fields.';
 $('mapChips').onclick = e => { const b = e.target.closest('[data-kind]'); if (b) { S.workKind = S.workKind === b.dataset.kind ? null : b.dataset.kind; renderMapList(); } };
 $('mapList').onclick = e => {
+  if (e.target.closest('[data-others]')) { S.showOthers = !S.showOthers; return renderMapList(); }
   const r = e.target.closest('[data-field]'); if (r) return openField(r.dataset.field);
   const q = e.target.closest('[data-eq]'); if (q) focusMachine(q.dataset.eq);
 };
@@ -651,16 +677,20 @@ function renderLand() {
   const mine = sm.fields.filter(owned), other = sm.fields.filter(f => !owned(f));
   const sum = list => list.reduce((a, f) => a + (f.areaHa || 0), 0);
   const fieldRow = (f, lvl) => `<div class="row lvl${lvl}" data-field="${esc(f.id)}">${shapeSvg(f.polygon, '#d63cc7', 'ico')}
-    <div class="nm"><b>${esc(f.name)}<span class="badge ${f.source}">${SOURCE[f.source] || f.source}</span></b><span>${f.versions > 1 ? f.versions + ' boundary versions' : '1 boundary'}${f.farmland ? ' · Farmland ' + f.farmland : ''}</span></div>
+    <div class="nm"><b>${esc(f.name)}</b><span>${SOURCE[f.source] || f.source} boundary${f.versions > 1 ? ` · ${f.versions} versions` : ''}</span></div>
     <span class="num">${area(f.areaHa)}</span><span class="chev">›</span></div>`;
-  const farm = (name, list, note) => list.length ? `<div class="row lvl1"><span>🏠</span><div class="nm"><b>${esc(name)}</b><span>${note}</span></div><span class="num">${area(sum(list))}</span><span></span></div>${list.map(f => fieldRow(f, 2)).join('')}` : '';
+  const farm = (name, list, note, folded) => list.length ? `<div class="row lvl1 ${folded !== undefined ? 'fold' : ''}" ${folded !== undefined ? 'data-others' : ''}><span>${folded === undefined ? '🏠' : folded ? '▸' : '▾'}</span><div class="nm"><b>${esc(name)} (${list.length})</b><span>${note}</span></div><span class="num">${area(sum(list))}</span><span></span></div>${folded ? '' : list.map(f => fieldRow(f, 2)).join('')}` : '';
+  const showOther = S.showOthers || !mine.length;
   setHtml($('landList'), sm.fields.length ? `<div class="tree">
-    <div class="row"><span>👤</span><div class="nm"><b>${esc(clientName())}</b><span>Client</span></div><span class="num">${area(sum(sm.fields))}</span><span></span></div>
-    ${farm(farmName(), mine, 'Farm')}${farm('Not owned', other, 'Map fields the farm does not own')}</div>
+    <div class="row"><span>👤</span><div class="nm"><b>${esc(clientName())}</b><span>Client</span></div><span class="num">${area(sum(mine))}</span><span></span></div>
+    ${farm(farmName(), mine, 'Fields you own')}${farm('Not owned', other, showOther ? 'Tap to hide' : 'Other fields on the map · tap to show', !showOther)}</div>
     <div class="totals"><span>Totals: 1 Client, ${(mine.length ? 1 : 0) + (other.length ? 1 : 0)} Farms, ${sm.fields.length} Fields</span><span>${area(sum(sm.fields))}</span></div>`
     : `<p class="empty">${emptyFieldsText()}</p>`);
 }
-$('landList').onclick = e => { const r = e.target.closest('[data-field]'); if (r) openField(r.dataset.field); };
+$('landList').onclick = e => {
+  if (e.target.closest('[data-others]')) { S.showOthers = !S.showOthers; return renderLand(); }
+  const r = e.target.closest('[data-field]'); if (r) openField(r.dataset.field);
+};
 $('landAdd').onclick = () => { $('landAddMenu').hidden = !$('landAddMenu').hidden; };
 $('landAddMenu').onclick = e => {
   const b = e.target.closest('[data-add]'); if (!b) return;
@@ -887,9 +917,10 @@ function renderField() {
       <div class="checks"><span class="${b ? '' : 'no'}">Active Boundary</span><span class="${recs.length ? '' : 'no'}">Work Records</span><span class="${(d.tracks || []).length ? '' : 'no'}">Guidance</span></div></div>
     <h3>Boundaries</h3>
     ${versions.map(x => `<div class="bnd ${x.v === f.active ? 'active' : ''}">${shapeSvg(x.polygon, x.v === f.active ? '#d63cc7' : '#9a988d')}
-        <b>${esc(f.name)}-Boundary${f.boundaries.length > 1 ? ' ' + x.v : ''}</b>
-        ${x.v === f.active ? '<span class="state">Active</span>' : `<button class="mini" data-use="${x.v}">Make Active</button>`}
-        <span class="sub">Basic | ${SOURCE[x.source] || x.source} | ${area(x.areaHa)}${dateTxt(x.at) ? ' | ' + dateTxt(x.at) : ''} · <button class="mini" data-edge-track="${x.v}">Create Edge Track</button>${x.source !== 'game' ? ` · <button class="mini" data-remove="${x.v}">Delete</button>` : ''}</span></div>`).join('')}
+        <b>${SOURCE[x.source] || x.source} boundary${f.boundaries.length > 1 ? ' ' + x.v : ''}</b>
+        ${x.v === f.active ? '<span class="state">Active</span>' : `<button class="mini" data-use="${x.v}">Use This One</button>`}
+        <span class="sub">${area(x.areaHa)}${dateTxt(x.at) ? ' · ' + dateTxt(x.at) : ''}${x.note ? ' · ' + esc(x.note) : ''}</span>
+        <span class="acts"><button class="mini" data-edge-track="${x.v}">Make Edge Track</button>${x.source !== 'game' ? `<button class="mini warn" data-remove="${x.v}">Delete</button>` : ''}</span></div>`).join('')}
     <div class="bnd-actions"><span></span>
       <div class="add-wrap"><button class="linkbtn" id="addBnd">+ Add Boundary ▾</button>
         <div class="menu" id="addBndMenu" hidden>
@@ -898,18 +929,19 @@ function renderField() {
           <button data-ab="drive"><b>Drive the edge</b><span>Boundary app on the G5 display, in this field</span></button>
         </div></div></div>
     ${S.coverageEdit?.context.fieldId === f.id ? coverageEditor() : ''}
-    <p class="note">The newest driven, drawn or traced boundary is active unless you make another one active. Work records follow the active boundary.</p>
+    ${versions.length > 1 ? '<p class="note">Work records, acreage and headlands use the active boundary.</p>' : ''}
     ${islandSection(b)}
     <h3>Guidance</h3>
     ${(d.tracks || []).length ? d.tracks.map(t => `<div class="bnd"><svg class="shape" viewBox="0 0 26 16"><path d="M3 14L23 2" stroke="#1f1f1d" stroke-width="2"/></svg>
-        <b>${esc(t.name)}</b><button class="mini" data-trk-rename="${esc(t.id)}">Rename</button>
-        <span class="sub">Straight | ${esc(t.how)} | ${fmt(t.h, 1)}°${dateTxt(t.at) ? ' | ' + dateTxt(t.at) : ''} · <button class="mini" data-trk-del="${esc(t.id)}">Delete</button></span></div>`).join('')
+        <b>${esc(t.name)}</b><span></span>
+        <span class="sub">${esc(t.how)} · ${fmt(t.h, 1)}°${dateTxt(t.at) ? ' · ' + dateTxt(t.at) : ''}</span>
+        <span class="acts"><button class="mini" data-trk-rename="${esc(t.id)}">Rename</button><button class="mini warn" data-trk-del="${esc(t.id)}">Delete</button></span></div>`).join('')
       : '<p class="note">No guidance tracks in this field. Create them on the G5 display (Guidance > Set Track) while in the field; they appear here and on every display.</p>'}
     <h3>Work Records</h3>
     ${recs.length ? `<table class="rec"><tr><th>Operation</th><th>Days</th><th class="n">Covered</th><th class="n">Overlap</th></tr>
       ${recs.map(r => `<tr><td><b><i class="wk ${r.kind}"></i>${esc(r.title)}</b><br><span class="note">${esc(recordValues(r))}</span></td><td>${dayTxt(r.firstDay)}${r.lastDay !== r.firstDay && dayTxt(r.lastDay) ? ' – ' + dayTxt(r.lastDay) : ''}</td>
         <td class="n">${area(r.coveredHa)}</td><td class="n">${area(r.overlapHa)}</td></tr>`).join('')}</table>`
-      : '<p class="empty">No work recorded in this field yet.</p>'}
+      : '<p class="empty">No work recorded inside this boundary yet. Work done anywhere shows in Analyze.</p>'}
     <h3>Prescriptions</h3>
     ${rxSection(d, recs)}`);
   bindRx(d);
@@ -1247,9 +1279,11 @@ function renderService() {
   const note = `<p class="note">Service intervals and workshop state come from Advanced Damage System, as the game shows them. Machine condition stays hidden until a workshop inspection, as in that mod.${withPlan.length ? '' : ' No machine reports a service interval: Advanced Damage System is not installed or not active.'}</p>`;
   setHtml($('serviceBody'), S.serviceSub === 'all'
     ? `<div class="svc-card"><h3>All Equipment (${list.length})</h3>${list.map(row).join('') || '<p class="empty">No machines reported yet.</p>'}</div>${note}`
-    : card('Maintenance Past Due', pastDue, 'No equipment with maintenance past due.') + card('Maintenance Due Soon', soon, 'No equipment with maintenance due soon.')
-      + card('Broken Down', broken, 'No broken-down equipment.') + card('In the Workshop', shop, 'No equipment in the workshop.')
-      + card('Equipment Without a Maintenance Plan', noPlan, 'Every machine has a maintenance plan.')
+    : (pastDue.length + soon.length + broken.length + shop.length === 0
+        ? `<div class="svc-card ok"><h3>✓ All machines are ready</h3><p class="empty">Nothing is due, broken down or in the workshop.</p></div>`
+        : [['Maintenance Past Due', pastDue], ['Broken Down', broken], ['In the Workshop', shop], ['Maintenance Due Soon', soon]]
+          .filter(([, items]) => items.length).map(([t, items]) => card(t, items, '')).join(''))
+      + (noPlan.length ? card('Without a Maintenance Plan', noPlan, '') : '')
       + `<div class="svc-card"><h3>Summary</h3><div class="svc-sum"><div><small>Machines</small><b>${list.length}</b></div><div><small>With a plan</small><b>${withPlan.length}</b></div>
         <div><small>Past due</small><b>${pastDue.length}</b></div><div><small>In workshop</small><b>${shop.length}</b></div>
         <div><small>Broken down</small><b>${broken.length}</b></div><div><small>Due soon</small><b>${soon.length}</b></div></div></div>${note}`);

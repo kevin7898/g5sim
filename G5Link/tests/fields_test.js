@@ -231,6 +231,15 @@ try {
   check(!!left['3'], 'a field with a drawn boundary is kept');
   check(left['1'].boundaries.length === 1 && left['1'].boundaries[0].polygon[0][0] === 5000 && left['1'].name === 'Field 1',
     'the same number on the new map takes its outline and name: ' + left['1'].name);
+  // the old map's outline goes even when it was the active one and the new map's outline was already stored
+  const st = new FieldStore({ dir: tmp, persist: false });
+  st.importGame('st', { farmId: 1, session: 'a', fields: [one(7, 0)] });
+  st.importGame('st', { farmId: 1, session: 'b', fields: [one(7, 900)] });
+  st.db('st').fields['7'].boundaries.unshift({ v: 0, source: 'game', polygon: rect(0, 0, 50, 50), areaHa: 0.25 });
+  st.db('st').fields['7'].activeV = 0;
+  st.importGame('st', { farmId: 1, session: 'c', fields: [one(7, 900)] });
+  const seven = st.db('st').fields['7'];
+  check(seven.boundaries.length === 1 && seven.boundaries[0].polygon[0][0] === 900 && seven.activeV === undefined, 'only the loaded map outline is left, and it is active');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

@@ -85,6 +85,12 @@ button, input, select { font: inherit; color: inherit; }
 .bnd .shape { width: 26px; height: 16px; } .bnd b { font-size: var(--fs-sm); } .bnd .sub { grid-column: 2; font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
 .bnd .state { font-size: var(--fs-xs); font-weight: 800; color: var(--green); }
 .bnd .mini { border: 0; background: none; color: var(--green); font-weight: 700; font-size: var(--fs-xs); padding: 0; }
+.bnd .acts { grid-column: 2 / -1; display: flex; gap: 16px; margin-top: 4px; } .bnd .mini.warn { color: #a3261b; }
+/* folding group headers: the rest of the map's fields */
+button.group.fold { width: 100%; border: 0; border-bottom: 1px solid var(--rule); cursor: pointer; font: inherit; font-size: var(--fs-xs); font-weight: 800; text-align: left; }
+button.group.fold span:last-child { color: var(--green); }
+.tree .row.fold { cursor: pointer; } .tree .row.fold > span:first-child { color: var(--muted); font-weight: 800; text-align: center; }
+.svc-card.ok h3 { color: var(--green); }
 .bnd-actions { display: flex; justify-content: space-between; align-items: center; font-size: var(--fs-sm); font-weight: 700; position: relative; }
 .linkbtn { border: 0; background: none; color: var(--green); font-weight: 800; text-decoration: underline; padding: 4px 0; }
 .add-wrap { position: relative; margin-left: auto; }

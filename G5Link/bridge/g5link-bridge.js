@@ -489,6 +489,32 @@ function syncRx() {
 
 // ---------------------------------------------------------------- AutoTrac guidance (to the mod's Steering.lua)
 // The display posts its selected track, spacing, shift and Turn Automation settings; the mod reads guidance.xml.
+// ---------------------------------------------------------------- FS25 install (for the game's GPS sounds)
+// --fs25 <folder> or FS25_DIR, else Steam's library folders, else the usual install places.
+const GAME_SOUNDS = { engage: 'gpsEngage_JohnDeere.ogg', disengage: 'gpsDisengage_JohnDeere.ogg', lineEnd: 'gpsLineEnd_JohnDeere.ogg' };
+let gameDirCache;
+function gameDir() {
+  if (gameDirCache !== undefined) return gameDirCache;
+  const candidates = [opt('fs25', null), process.env.FS25_DIR].filter(v => typeof v === 'string' && v);
+  const steam = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean).map(p => path.join(p, 'Steam'));
+  for (const root of steam) {
+    try {
+      const vdf = fs.readFileSync(path.join(root, 'steamapps', 'libraryfolders.vdf'), 'utf8');
+      for (const m of vdf.matchAll(/"path"\s+"([^"]+)"/g)) candidates.push(path.join(m[1].replace(/\\\\/g, '\\'), 'steamapps', 'common', 'Farming Simulator 25'));
+    } catch (e) { /* no Steam here */ }
+    candidates.push(path.join(root, 'steamapps', 'common', 'Farming Simulator 25'));
+  }
+  for (const p of [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean)) {
+    candidates.push(path.join(p, 'Farming Simulator 2025'), path.join(p, 'Epic Games', 'FarmingSimulator25'));
+  }
+  gameDirCache = candidates.find(dir => { try { return fs.statSync(path.join(dir, 'data', 'sounds', 'ui', 'gps')).isDirectory(); } catch (e) { return false; } }) || null;
+  return gameDirCache;
+}
+function gameSoundFile(name) {
+  const dir = gameDir();
+  return dir && GAME_SOUNDS[name] ? path.join(dir, 'data', 'sounds', 'ui', 'gps', GAME_SOUNDS[name]) : null;
+}
+
 let guidanceState = null, guidanceV = 0, guidanceKey = '';
 // The guidance settings every screen shares (selected track, spacing, shift, Turn Automation, Steer ON, sensitivity):
 // whichever screen changes them publishes them here, and each frame carries them back as `guid`. `boot` tells the
@@ -1486,6 +1512,14 @@ const server = http.createServer((req, res) => {
   if (req.url === '/api/state') {
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(latest));
     return;
+  }
+  // AutoTrac sounds: the game's own John Deere GPS sounds, played from this PC's FS25 install (never copied).
+  const snd = /^\/api\/sound\/(engage|disengage|lineEnd)$/.exec(req.url);
+  if (snd) {
+    const file = gameSoundFile(snd[1]);
+    if (!file) return void res.writeHead(404).end();
+    return void fs.readFile(file, (err, data) => err ? res.writeHead(404).end()
+      : res.writeHead(200, { 'Content-Type': 'audio/ogg', 'Cache-Control': 'max-age=86400' }).end(data));
   }
   if (req.url === '/api/guidance') {
     if (req.method === 'GET') return void res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ guidance: guidanceState }));

@@ -260,6 +260,12 @@ from `FieldPathPrivateIntegration.lua`:
   as telemetry named the new save (390 Spring Creek fields into a 78-field Toms Brook save). fields.json now carries
   `session`; the bridge imports only the current session's list, which also removes other maps' game-only fields.
 
+- **AutoTrac sounds** (2026-11-29): the display plays the game's own gpsEngage_JohnDeere.ogg / gpsDisengage_JohnDeere.ogg
+  when steering takes over or lets go (turns stay silent). The bridge serves them from the PC's FS25 install at
+  /api/sound/<engage|disengage|lineEnd> (found via --fs25, FS25_DIR, Steam libraryfolders.vdf or the usual folders);
+  they are Giants' files and are never copied into the repo or dist. No install or no Ogg decoder (older iPadOS
+  Safari): a short rising/falling chirp. Per-screen Sound setting applies.
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

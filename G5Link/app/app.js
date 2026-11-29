@@ -295,6 +295,30 @@ function beep(times = 1) {
     o.start(t); o.stop(t + 0.16);
   }
 }
+// The game's John Deere GPS sounds (the bridge reads them from the PC's FS25 install). A screen that can't play
+// them (no install found, or no Ogg Vorbis decoder) gets a short rising or falling chirp instead.
+const gameSounds = new Map();
+function chirp(up) {
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.frequency.setValueAtTime(up ? 1200 : 1800, t); o.frequency.exponentialRampToValueAtTime(up ? 1800 : 1200, t + 0.18);
+  o.connect(g); g.connect(audio.destination);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+  o.start(t); o.stop(t + 0.24);
+}
+function gameSound(name) {
+  if (settings.sound !== 'on' || !audio) return;
+  if (audio.state === 'suspended') audio.resume();
+  if (!gameSounds.has(name)) {
+    gameSounds.set(name, fetch('/api/sound/' + name).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('no sound')))
+      .then(buf => audio.decodeAudioData(buf)).catch(() => null));
+  }
+  gameSounds.get(name).then(buf => {
+    if (!buf) return chirp(name === 'engage');
+    const src = audio.createBufferSource();
+    src.buffer = buf; src.connect(audio.destination); src.start();
+  });
+}
+
 let shadeTimer = null;
 // Window shade as on the G5: a bold title line in capitals over the message. "Title: message" splits there;
 // otherwise the title says what kind of message it is.

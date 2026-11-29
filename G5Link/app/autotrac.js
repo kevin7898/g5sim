@@ -120,9 +120,17 @@
   $('atSwap').onclick = () => window.G5Guidance && G5Guidance.swap();
   $('appAutoTrac').onclick = () => { closeWin('menu'); window.G5AutoTrac.open(); };
 
+  // engage and disengage sounds as on the machine: steering taking over, and letting go (a turn is still steering)
+  let wasSteering = null;
+  function sounds(d) {
+    const at = d && d.state === 'vehicle' ? d.autotrac : null;
+    const steering = !!at && (at.state === 'engaged' || at.state === 'turning');
+    if (wasSteering !== null && steering !== wasSteering && typeof gameSound === 'function') gameSound(steering ? 'engage' : 'disengage');
+    wasSteering = at ? steering : null;
+  }
   window.G5AutoTrac = {
     pie, stageOf, shortText, resume,
     open() { openWin('autotracWin'); render(); },
-    onTelemetry() { render(); },
+    onTelemetry(d) { sounds(d); render(); },
   };
 })();

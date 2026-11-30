@@ -174,7 +174,7 @@ from `FieldPathPrivateIntegration.lua`:
 - Records are computed when asked from the recorded swaths and the active boundaries (unique area on the 1 m grid).
 - Expand from coverage: field interior plus covered cells outside other fields, closed by 2 cells, flood-filled from
   the field, outer edge traced and simplified (1.2 m). Saving is always a separate, explicit step.
-- Reference: `research/deere-ops-center-notes.md` (structure of the real Operations Center; captures local only).
+- Reference: `research/deere-ops-center-notes.md` (structure of the real Operations Center).
 - Boundary sources: game, driven, drawn (Ops map), coverage. Fields are colored by last work type (`lastWork`, sampled
   from every 10th swath, refreshed at most every 10 s while working, at once after a boundary change).
 - Client name is an Ops setting; the farm name is read from `g_farmManager:getFarmById(farmId).name` (the `name`
@@ -496,8 +496,9 @@ document.getElementById('Simulatorpageframe').contentDocument
   .getElementById('contentArea_linux').contentDocument.querySelector('canvas').toDataURL('image/png')
 ```
 
-The full-resolution captures (Guidance, Planter Details, SeedStar window, ISOBUS dialog, Menu) were kept
-locally for reference only and are **not committed**, since they are Deere's UI.
+Simulator screenshots may be committed under `research/` for reference. The full set from the Nov 26-27 sessions
+(planting, menu, boundary, combine, sprayer, tillage) is in `research/Deere G5 Display Simulator Complete Field
+Reference.pdf`. The app's own icons stay original line drawings.
 
 Sampled palette (in `G5Link/app/style.css` `:root`):
 

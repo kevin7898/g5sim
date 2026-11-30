@@ -285,13 +285,9 @@ button.run-block { cursor: grab; }
 .machine-map .map-btns { top: auto; bottom: 9px; flex-direction: row; gap: 7px; }
 .machine-map .map-btn { width: 41px; height: 41px; }
 .machine-map .map-btn svg { width: 22px; height: 22px; }
-.machine-map .map-legend { left: 10px; bottom: 60px; max-width: 178px; }
+.machine-map .map-legend { left: 10px; bottom: 58px; }
+.machine-map .ml-toggle { width: 41px; height: 41px; }
 /* the small map on run pages: just the key and New Work; ten colour ranges sit in two columns so it fits */
-.machine-map:not(.full) .map-legend { width: auto; max-width: calc(100% - 20px); }
-.machine-map:not(.full) .ml-title, .machine-map:not(.full) .ml-layer, .machine-map:not(.full) .ml-op { display: none; }
-.machine-map:not(.full) .ml-rows.ranges { display: grid; grid-template-columns: max-content max-content; grid-template-rows: repeat(5, 19px) auto; grid-auto-flow: column; column-gap: 14px; }
-.machine-map:not(.full) .ml-rows .ml-row { white-space: nowrap; gap: 5px; }
-.machine-map:not(.full) .ml-rows.ranges .ml-unit { grid-row: 6; grid-column: 1 / -1; }
 .machine-map .map-note { left: auto; bottom: 62px; right: 10px; transform: none; max-width: calc(100% - 200px); white-space: normal; font-size: var(--fs-sm); }
 .machine-map:not(.full) .map-gc { display: none; }
 .machine-side > .module { overflow: auto; }
@@ -668,23 +664,32 @@ button.hv-row { width: 100%; padding: 0; border: 0; background: none; font: inhe
 .map-tag { cursor: pointer; }
 .map-btns { gap: 10px; }
 .map-btn svg { width: 26px; height: 26px; }
-.map-legend { position: absolute; left: 70px; bottom: 12px; z-index: 2; width: 196px; background: rgba(241,239,228,.94); border: 2px solid var(--frame);
-  border-radius: 3px; color: var(--ink); font-size: var(--fs-sm); box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+/* Map legend as on the G5: closed to a round list button in the map's bottom-left; open it is a dark olive panel
+   (Map Legend, the layer on a light band, colour rows, New Work) with the list button and View along the foot */
+.map-legend { position: absolute; left: 70px; bottom: 12px; z-index: 2; color: #fff; font-size: var(--fs-sm); }
 .map-legend[hidden] { display: none; }
-.ml-title { background: var(--strip); color: #fff; font-weight: 700; text-align: center; padding: 2px 6px 3px; font-size: var(--fs-sm); }
-.ml-layer { font-weight: 800; font-size: var(--fs-sm); padding: 3px 8px 0; border-bottom: 0; }
-.ml-op { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); padding: 0 8px 3px; border-bottom: 2px solid var(--rule);
+.ml-panel { display: none; }
+.map-legend.open { z-index: 6; width: 214px; background: #555440; border: 2px solid #2b2a1c; border-radius: 3px; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+.map-legend.open .ml-panel { display: block; }
+.ml-title { background: linear-gradient(#4a4834, #2f2d1e); color: #fff; font-weight: 700; text-align: center; padding: 3px 6px; font-size: var(--fs-md); }
+.ml-layer { background: #cfccae; color: var(--ink); font-weight: 800; text-align: center; padding: 2px 6px; font-size: var(--fs-md);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ml-rows { padding: 3px 8px; max-height: 214px; overflow: hidden; }
-.ml-row { display: grid; grid-template-columns: 18px 1fr auto; gap: 7px; align-items: center; height: 19px; font-weight: 600; }
-.ml-row i { width: 16px; height: 13px; border: 1px solid rgba(0,0,0,.45); }
-.ml-row b { font-weight: 700; }
-.ml-unit { text-align: right; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
-.ml-none { font-weight: 600; color: var(--muted); padding: 4px 0; }
-.ml-new { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-top: 2px solid var(--rule); background: none;
-  padding: 4px 8px 5px; font-size: var(--fs-sm); font-weight: 700; color: var(--ink); }
-.ml-new b { width: 24px; height: 24px; display: grid; place-items: center; background: var(--yellow); border: 2px solid #1e1e1b; border-radius: 3px; font-size: var(--fs-lg); line-height: 1; }
+.ml-rows { padding: 6px 10px 4px; max-height: 230px; overflow: hidden; }
+.ml-row { display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: center; height: 22px; font-weight: 700; white-space: nowrap; }
+.ml-row i { width: 18px; height: 16px; border: 1px solid rgba(255,255,255,.55); }
+.ml-unit { text-align: right; font-size: var(--fs-xs); font-weight: 700; color: #d9d7c6; }
+.ml-none { font-weight: 600; color: #d9d7c6; padding: 4px 0; }
+.ml-new { display: flex; align-items: center; gap: 10px; width: calc(100% - 16px); margin: 2px 8px 0; border: 0; border-top: 1px solid rgba(255,255,255,.35); background: none;
+  padding: 6px 2px; font-size: var(--fs-md); font-weight: 700; color: #fff; }
+.ml-new b { width: 28px; height: 28px; display: grid; place-items: center; background: var(--yellow); border: 2px solid #1e1e1b; border-radius: 3px; font-size: var(--fs-lg); line-height: 1; color: #1e1e1b; }
 .ml-new:disabled { opacity: .45; }
+.ml-foot { display: flex; align-items: center; gap: 8px; }
+.map-legend.open .ml-foot { background: #3d3c2b; padding: 5px 6px; }
+.ml-toggle { flex: none; }
+.ml-view { display: none; flex: 1; height: 40px; align-items: center; justify-content: center; gap: 8px; border: 1px solid #1e1d13; border-radius: 4px;
+  background: linear-gradient(#5d5b45, #3e3c2b); color: #fff; font: inherit; font-size: var(--fs-md); font-weight: 700; cursor: pointer; }
+.ml-view svg { width: 22px; height: 22px; }
+.map-legend.open .ml-view { display: flex; }
 
 .window.smv { width: 900px; background: #4d4b3c; }
 .smv-body { display: grid; grid-template-columns: 330px 1fr; gap: 10px; padding: 10px; min-height: 420px; }

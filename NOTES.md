@@ -323,6 +323,11 @@ from `FieldPathPrivateIntegration.lua`:
   average share of nozzles off while spot spraying in this field), the Application tile shows it, and a See & Spray
   window explains thresholds (RSF: weed 15, pest 10, disease 10; WeedSeeker2: herbicide on weeds, liquid fertilizer
   on unfertilized field). Untested in game.
+- **Map legend like the G5** (2026-11-30, plates P072/P073/P373): closed by default to a round list button in the map's
+  bottom-left (#mlToggle); tapped, a dark olive panel opens: Map Legend, the layer on a light band ("Coverage Map" or
+  the layer name), colour rows without area numbers, New Work, and a foot with the list button and View (Select Map
+  View). On a small module map (< 330 px tall) opening the legend makes the map large first. The Shown/Hidden choice in
+  Select Map View still removes the legend entirely.
 - **Seeder Settings from the display** (2026-11-30): window (app/seeder.js; Target Rate key, Seeder Settings button on the
   Planter page) for the target rate with five presets per crop (bridge `settings.seedRates`, /api/ops/seed-rates, per
   acre in the seeder's units), depth, downforce and closing. Command `seederSet` (arg "ratePerAcre=36000;depthMm=45")

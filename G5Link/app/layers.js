@@ -10,6 +10,7 @@
   const M = Object.assign({ op: 'auto', layer: 'coverage', legend: true }, settings.map || {});
   settings.map = M;
   const save = () => { settings.map = M; saveSettings(); };
+  let legendOpen = false;   // the legend panel (closed to its list button, like the G5)
 
   // 10 legend colors, worst to best (red, orange, yellow, light green, dark green as on the G5 yield map)
   const RAMP = ['#c40b0b', '#dc3b1a', '#ec741c', '#f4a81e', '#f1d424', '#c7dc2c', '#8dc63a', '#55aa3b', '#2f8a31', '#1b6424'];
@@ -405,16 +406,15 @@
     const L = layer();
     $('mapCrop').textContent = L.label(S.meta);
     $('mapLegend').hidden = !M.legend;
-    $('mlLayer').textContent = L.label(S.meta);
-    $('mlOp').textContent = S.meta && S.meta.title ? S.meta.title : 'No work recorded';
-    const cur = S.ops.find(o => o.id === S.op);
+    $('mapLegend').classList.toggle('open', legendOpen);
+    $('mlToggle').setAttribute('aria-expanded', String(legendOpen));
+    $('mlLayer').textContent = L.key || L.id === 'applied' ? L.label(S.meta) : 'Coverage Map';
+    $('mlLayer').title = S.meta && S.meta.title ? S.meta.title : 'No work recorded';
     let rows = '';
     if (L.id === 'applied') rows = `<div class="ml-row"><i style="background:${APPLIED}"></i><span>Confirmed application</span></div>`;
     else if (!L.key) {
-      const a = cur ? fmt(U.areaFromHa(cur.areaHa), 2) : '---', o = cur ? fmt(U.areaFromHa(cur.overlapHa), 2) : '---';
-      rows = `<div class="ml-row"><i style="background:${COVER}"></i><span>Coverage</span><b>${a}</b></div>
-        <div class="ml-row"><i style="background:${OVER}"></i><span>Overlap</span><b>${o}</b></div>
-        <div class="ml-unit">${U.areaUnit()}</div>`;
+      rows = `<div class="ml-row"><i style="background:${COVER}"></i><span>Coverage</span></div>
+        <div class="ml-row"><i style="background:${OVER}"></i><span>Overlap</span></div>`;
     } else {
       const { r } = range();
       if (!r) rows = '<div class="ml-none">No data yet</div>';
@@ -433,6 +433,15 @@
     $('mlNew').disabled = data.state !== 'vehicle';
   }
   $('mlNew').onclick = () => window.G5WorkSetup?.open();
+  // closed by default, like the G5: the list button opens and closes the legend; View opens Select Map View
+  $('mlToggle').onclick = () => {
+    legendOpen = !legendOpen;
+    // a small module map has no room for the panel: open it on the large map
+    const host = $('mapLegend').closest('[data-shared-map]');
+    if (legendOpen && host && !host.classList.contains('full') && host.clientHeight < 330 && window.G5Grid) G5Grid.growActiveMap();
+    renderLegend();
+  };
+  $('mlView').onclick = () => openSelect();
 
   // ---------------------------------------------------------------- Select Map View window
   let draft = null, tab = 'op';

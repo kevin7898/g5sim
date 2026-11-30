@@ -135,12 +135,18 @@
               <button class="map-btn center" id="mapCenter" aria-label="Recenter on the machine" hidden><svg><use href="#i-recenter"/></svg></button>
             </div>
             <div class="map-note" id="mapNote" hidden></div>
+            <!-- Map legend as on the G5: a round list button; tap it for the legend panel (layer, colours, New Work, View) -->
             <div class="map-legend" id="mapLegend">
-              <div class="ml-title">Map Legend</div>
-              <div class="ml-layer" id="mlLayer">Coverage</div>
-              <div class="ml-op" id="mlOp">---</div>
-              <div class="ml-rows" id="mlRows"></div>
-              <button class="ml-new" id="mlNew"><b>+</b><span>New Work</span></button>
+              <div class="ml-panel">
+                <div class="ml-title">Map Legend</div>
+                <div class="ml-layer" id="mlLayer">Coverage</div>
+                <div class="ml-rows" id="mlRows"></div>
+                <button class="ml-new" id="mlNew"><b>+</b><span>New Work</span></button>
+              </div>
+              <div class="ml-foot">
+                <button class="map-btn ml-toggle" id="mlToggle" aria-label="Map legend" aria-expanded="false"><svg><use href="#i-legend"/></svg></button>
+                <button class="ml-view" id="mlView"><svg><use href="#i-layers"/></svg><span>View</span></button>
+              </div>
             </div>
             <div class="map-gc" id="mapGc" hidden>
               <button class="mgc-head" id="mgcHead" aria-label="Show or hide the grain cart keys"><b id="mgcName">Grain Cart</b><em id="mgcFill">--%</em><span id="mgcState">---</span><small id="mgcInfo">---</small><i class="mgc-bar"><i id="mgcBar"></i></i></button>

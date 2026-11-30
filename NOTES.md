@@ -266,6 +266,13 @@ from `FieldPathPrivateIntegration.lua`:
   they are Giants' files and are never copied into the repo or dist. No install or no Ogg decoder (older iPadOS
   Safari): a short rising/falling chirp. Per-screen Sound setting applies.
 
+- **Records follow the game's savegame** (2026-11-29, bridge/savesync.js): the mod writes saved.json {session, save, n}
+  from the FSCareerMissionInfo.saveToXMLFile hook and writes rtk_<save>.xml only then (G5LinkRtk:write just marks it
+  dirty; commitSave writes). The bridge commits on each new marker (coverage file sizes + a copy of ops-fields.json in
+  maps/<save>/committed.json and ops-fields.saved.json) and, when a save is loaded in a new session, truncates the
+  coverage files and restores the copy. A bridge restart in the same session changes nothing; a save seen for the first
+  time is taken as it is. Not covered: an operation cleared with New Work after the save cannot be brought back.
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

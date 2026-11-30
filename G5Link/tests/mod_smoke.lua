@@ -1485,6 +1485,13 @@ do
     check(string.find(rj, '"receiver":"SF6000"', 1, true) ~= nil and string.find(rj, '"John Deere RTK Station"', 1, true) ~= nil, "rtk.json has machines and bases")
     check(string.find(rj, '"modPrice":9900', 1, true) ~= nil, "rtk.json lists the RTK station shop items")
     keepLive(dir)
+    -- quitting without saving keeps nothing: the RTK file is written only when the game saves
+    local rtkFile = G5LinkRtk:path(dir, G5LinkRtk.save)
+    check(not fileExists(rtkFile), "no RTK file before the game saves")
+    FSCareerMissionInfo.saveToXMLFile(g_currentMission.missionInfo)
+    check(fileExists(rtkFile), "the game's save writes the RTK file")
+    local marker = readFile(dir .. "saved.json") or ""
+    check(string.find(marker, '"n":1', 1, true) ~= nil and string.find(marker, '"save":"savegame3"', 1, true) ~= nil, "saved.json tells the bridge about the save: " .. marker)
     mod:deleteMap()
     eq(g_currentMission.g5linkAPI, nil, "API removed on deleteMap")
     mod:loadMap("test")

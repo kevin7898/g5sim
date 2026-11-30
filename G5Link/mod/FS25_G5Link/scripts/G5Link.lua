@@ -745,7 +745,21 @@ if FSCareerMissionInfo ~= nil and type(FSCareerMissionInfo.saveToXMLFile) == "fu
         if g_currentMission == nil or info ~= g_currentMission.missionInfo then return end
         local ok, err = pcall(G5Link.saveCareer, G5Link, info.savegameDirectory)
         if not ok then print("G5Link: saving the career id failed: " .. tostring(err)) end
+        ok, err = pcall(G5Link.markSaved, G5Link)
+        if not ok then print("G5Link: marking the save failed: " .. tostring(err)) end
     end)
+end
+
+-- The game saved: RTK state is written now, and saved.json tells the bridge to keep the records up to this point
+-- (bridge/savesync.js). Anything recorded after it is rolled back if the game ends without saving again.
+function G5Link:markSaved()
+    if G5LinkRtk ~= nil and G5LinkRtk.commitSave ~= nil then
+        local ok, err = pcall(G5LinkRtk.commitSave, G5LinkRtk)
+        if not ok then print("G5Link: saving RTK state failed: " .. tostring(err)) end
+    end
+    if self.dir == nil then return end
+    self.savedCount = (self.savedCount or 0) + 1
+    self:writeTextFile(self.dir .. "saved.json", G5Json.encode({session = self.session, save = self:saveKey(), n = self.savedCount}))
 end
 
 -- Key for everything G5Link keeps per career: "savegame9" (legacy) or "savegame9-<career id>".

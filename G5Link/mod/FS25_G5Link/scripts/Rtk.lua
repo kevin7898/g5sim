@@ -89,6 +89,7 @@ end
 -- keepHooks: keep listeners and the payer other mods registered (they may load before G5Link).
 function G5LinkRtk:reset(keepHooks)
     self.data = nil          -- saved state, loaded per savegame
+    self.unsaved, self.pendingDir = false, nil   -- changes since the last game save are dropped with the mission
     self.save = nil
     self.live = {}           -- uid -> {ex, ez, startedAt, rtkAt, rtkLostAt, level, src, accuracy}
     if not keepHooks then
@@ -169,13 +170,28 @@ function G5LinkRtk:load(dir)
         end
     elseif fromUnsaved then
         self.data = previous      -- a new game saved for the first time: keep what was set up before
-        self:write(dir)
+        self:writeNow(dir)
     end
     pcall(self.applyStorePrices, self)
     self.dirty = true
 end
 
+-- Changes wait for the game's own save (commitSave from the savegame hook in G5Link.lua), so after a crash or
+-- quitting without saving the RTK state is what it was at the last save, like the money the game charged for it.
 function G5LinkRtk:write(dir)
+    if dir == nil then return end
+    self.pendingDir = dir
+    self.unsaved = true
+end
+
+function G5LinkRtk:commitSave()
+    if self.unsaved and self.pendingDir ~= nil then
+        self.unsaved = false
+        self:writeNow(self.pendingDir)
+    end
+end
+
+function G5LinkRtk:writeNow(dir)
     local d = self.data
     if d == nil or dir == nil then return end
     local xml = XMLFile.create("G5LinkRtk", self:path(dir, self.save or "unsaved"), "rtk")

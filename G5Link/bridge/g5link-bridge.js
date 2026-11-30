@@ -61,6 +61,7 @@ const STALE_MS = 3000; // no new seq for this long => game considered paused/clo
 const { CoverageStore, operationId } = require('./coverage.js');
 const { FieldStore } = require('./fields.js');
 const { BoundaryRecorder } = require('./boundary-recorder.js');
+const { SaveSync } = require('./savesync.js');
 const { HeadlandLink } = require('./headland.js');
 let headlandLink = null;
 const headland = () => headlandLink || (headlandLink = new HeadlandLink({ dir: DIR, write: !DEMO }));
@@ -363,7 +364,33 @@ function syncWorkFrame(frame, save, store) {
   return !reason ? active : null;
 }
 
+// Records follow the game's savegame: a reload rolls back to the last game save (savesync.js).
+const saveSync = DEMO ? null : new SaveSync({ maps: () => mapStore(), fields: () => fieldStore() });
+function syncSave(t) {
+  if (!saveSync) return;
+  try {
+    const result = saveSync.onFrame(t.game?.save, t.session);
+    if (result === 'rolledBack') {
+      gameFieldsSave = null;                          // import the game's fields again into the restored data
+      console.log(`Savegame ${t.game.save} loaded again: G5Link records rolled back to its last save.`);
+    }
+  } catch (e) { console.warn('Save sync failed:', e.message); }
+}
+const SAVED = path.join(DIR, 'saved.json');           // written by the mod each time the game saves
+let savedText = null;
+function pollSaved() {
+  if (!saveSync) return;
+  let text;
+  try { text = fs.readFileSync(SAVED, 'utf8'); } catch (e) { return; }
+  if (text === savedText) return;
+  try {
+    if (saveSync.onSaved(JSON.parse(text), currentSave(), latest.session)) console.log(`Game saved: G5Link records for ${currentSave()} kept.`);
+    savedText = text;
+  } catch (e) { /* written right now; next poll */ }
+}
+
 function setTelemetry(t) {
+  syncSave(t);
   const key = JSON.stringify([t.session, t.game?.save, t.seq]);
   const fresh = key !== lastTelemetryKey;
   if (fresh) {
@@ -1584,6 +1611,7 @@ if (DEMO) {
   setInterval(pollEquipment, 1000);
   setInterval(pollEconomy, 5000);
   setInterval(pollRtk, 1000);
+  setInterval(pollSaved, 1000);
   setInterval(pollFleet, 500);
 }
 }

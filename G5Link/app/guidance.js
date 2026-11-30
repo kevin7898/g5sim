@@ -41,6 +41,7 @@
     if (window.G5Headland) G5Headland.onTelemetry(d);
     if (window.G5StarFire) G5StarFire.onTelemetry(d);
     if (window.G5AutoTrac) G5AutoTrac.onTelemetry(d);
+    if (window.G5Seeder) G5Seeder.onTelemetry(d);
     if (d.ops && d.ops.fields !== T.version) loadTracks();
     adoptGuidance(d);
     const v = d.vehicle;

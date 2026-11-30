@@ -816,6 +816,11 @@ function G5Link:writeTelemetry(vehicle)
     xml:setInt("g5#time", math.floor(g_currentMission.time or 0))
     xml:setInt("g5#lastCmd", self.lastCmdId)
     self:writeGame(xml)
+    if self.seederCmd ~= nil then
+        xml:setInt("g5.seederCmd#n", self.seederCmd.n)
+        xml:setBool("g5.seederCmd#ok", self.seederCmd.ok)
+        xml:setString("g5.seederCmd#text", self.seederCmd.text)
+    end
 
     if vehicle == nil then
         xml:setString("g5#state", "onfoot")
@@ -981,6 +986,12 @@ function G5Link:writeSeeder(xml, k, snap)
     xml:setBool(k .. "#monitor", caps.seedMonitor == true)
     xml:setBool(k .. "#depthSensor", caps.depthSensor == true)
     xml:setBool(k .. "#fresh", controls.sampleFresh == true)
+    setNumber(xml, k .. "#revision", snap.revision, 0)
+    -- when each setting can change: "cab" (any time), "stoppedManual" (stopped and switched off) or "unavailable"
+    local access = type(controls.adjustable) == "table" and controls.adjustable or {}
+    for key, attr in pairs({ratePerAcre = "accRate", depthMm = "accDepth", pressurePercent = "accPressure", closingPercent = "accClosing"}) do
+        if type(access[key]) == "string" then xml:setString(k .. "#" .. attr, access[key]) end
+    end
     setNumber(xml, k .. "#rate", app.ratePerAcre, 1)                      -- target, per acre
     setNumber(xml, k .. "#actual", m.actualRatePerAcre, 1)                -- seed monitor only
     setNumber(xml, k .. "#skips", m.skipsPercent, 2)
@@ -1949,6 +1960,39 @@ function G5Link:processCommands(vehicle)
     end
 end
 
+-- Planter and drill settings from the display, through Realistic Seeder's applySettings: target rate (per acre, seeds
+-- or lb), depth (mm), downforce and closing (%). The mod checks the settings revision, the allowed range, and whether
+-- the setting can change from the cab while working; its answer goes back to the display as g5.seederCmd.
+G5Link.SEEDER_KEYS = {ratePerAcre = true, depthMm = true, pressurePercent = true, closingPercent = true}
+function G5Link:setSeeder(vehicle, cmd)
+    local function result(ok, text)
+        self.seederCmd = {n = (self.seederCmd and self.seederCmd.n or 0) + 1, ok = ok == true, text = tostring(text or "")}
+    end
+    local api = g_currentMission and g_currentMission.realisticSeederAPI
+    if type(api) ~= "table" or type(api.applySettings) ~= "function" or type(api.getSnapshot) ~= "function" then
+        return result(false, "Needs Realistic Seeder 2.6 or newer")
+    end
+    local changes, count = {}, 0
+    for key, value in string.gmatch(cmd.arg or "", "(%a+)=(%-?[%d%.]+)") do
+        local v = tonumber(value)
+        if G5Link.SEEDER_KEYS[key] and v ~= nil and v == v and v ~= math.huge and v ~= -math.huge then
+            changes[key] = v
+            count = count + 1
+        end
+    end
+    if count == 0 then return result(false, "No setting to change") end
+    for _, impl in ipairs(self:getImplements(vehicle)) do
+        local ok, snap = pcall(api.getSnapshot, impl)
+        if ok and type(snap) == "table" then
+            local done, applied, text = pcall(api.applySettings, impl, snap.revision, changes)
+            if not done then return result(false, applied) end
+            if self.seederCache ~= nil then self.seederCache[impl] = nil end   -- show the new values at once
+            return result(applied == true, text or (applied and "Applied" or "Not applied"))
+        end
+    end
+    result(false, "No Realistic Seeder planter or drill attached")
+end
+
 function G5Link:runCommand(vehicle, cmd)
     local name = cmd.name
     if name == "resetWork" then
@@ -2051,6 +2095,8 @@ function G5Link:runCommand(vehicle, cmd)
         local right = cmd.arg == "right" and cmd.value or boom.right
         call(impl, "setSectionsActive", left, right)
 
+    elseif name == "seederSet" then
+        self:setSeeder(vehicle, cmd)
     elseif name == "implTurnOn" then
         local impl = self:getImplements(vehicle)[cmd.index + 1]
         if impl ~= nil and bool(call(impl, "getCanBeTurnedOn")) then

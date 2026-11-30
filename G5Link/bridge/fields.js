@@ -221,6 +221,19 @@ class FieldStore {
     }
     if (changed) this.write(save);
   }
+  // Seeding target rate presets: five per crop, in the seeder's own units (per acre, seeds or lb), shared by every
+  // screen. null leaves a slot empty.
+  seedRates(save) { return this.db(save).settings.seedRates || {}; }
+  setSeedRates(save, crop, rates) {
+    if (typeof crop !== 'string' || !/^[A-Z0-9_]{1,40}$/.test(crop)) throw new Error('unknown crop');
+    if (!Array.isArray(rates) || rates.length !== 5) throw new Error('five rates expected');
+    const clean = rates.map(v => v === null ? null : Number(v));
+    if (clean.some(v => v !== null && !(Number.isFinite(v) && v > 0 && v <= 3000000))) throw new Error('rate out of range');
+    const d = this.db(save);
+    d.settings.seedRates = { ...(d.settings.seedRates || {}), [crop]: clean };
+    this.write(save, null, 'seed rates');
+    return d.settings.seedRates;
+  }
   setSettings(save, s) {
     const d = this.db(save);
     if (typeof s.importGame === 'boolean') d.settings.importGame = s.importGame;

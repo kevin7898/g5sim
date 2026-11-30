@@ -161,6 +161,7 @@ function telemetryFromXml(text) {
     rate: (child(g5, 'rate') || {}).attrs || null,
     section: (child(g5, 'section') || {}).attrs || null,
     harvestAuto: (child(g5, 'harvestAuto') || {}).attrs || null,
+    seederCmd: (child(g5, 'seederCmd') || {}).attrs || null,
     hyd: hydFromNode(child(g5, 'hyd')),
   };
 }
@@ -585,7 +586,7 @@ const ALLOWED = new Set(['motorToggle', 'cruiseToggle', 'cruiseSet', 'cruiseAdju
   'lowerAll', 'turnOnAll', 'implTurnOn', 'resetWork',
   'pipeToggle', 'foldToggle', 'lightsToggle', 'workLightsToggle', 'beaconToggle', 'hazardToggle',
   'harvestAuto', 'harvestAutoMax', 'tillageDepth', 'tillageDepthAdjust', 'tillageLevel', 'grainCart', 'grainCartNext', 'rtk', 'autotrac', 'rateAuto', 'rateStep', 'section', 'sectionOverlap', 'boomWidth',
-  'scvSet', 'scvAssign', 'scvFloat', 'epgMode', 'harvestSetting', 'harvestOptimum', 'harvestAutoSet']);
+  'scvSet', 'scvAssign', 'scvFloat', 'epgMode', 'harvestSetting', 'harvestOptimum', 'harvestAutoSet', 'seederSet']);
 let cmdQueue = [];
 let nextCmdId = 1;
 
@@ -696,6 +697,7 @@ function demoCommand(c) {
     case 'harvestAutoMax': demo.auto.max = Math.max(1, Math.min(40, c.value)); break;
     case 'scvSet': case 'scvAssign': case 'scvFloat': case 'epgMode': demoHydCommand(c); break;
     case 'harvestSetting': case 'harvestOptimum': case 'harvestAutoSet': demoHarvestCommand(c); break;
+    case 'seederSet': demoSeederCommand(c); break;
   }
   demo.lastCmd = c.id;
 }
@@ -993,6 +995,7 @@ function demoTick(dt) {
       lights: demo.lights, workFront: demo.workLights, workBack: demo.workLights, hazard: demo.hazard, beacon: demo.beacon,
       pipe: null, fold: { unfolded: demo.unfolded, moving: false, name: 'Demo 1775NT Planter' },
     },
+    seederCmd: demo.seederCmd || null,
     harvestAuto: DEMO_COMBINE ? { on: demo.auto.on, state: demo.auto.state, max: demo.auto.max, target: demo.auto.target ?? undefined, source: demo.auto.on ? 'rh' : undefined } : { on: false, state: 'off', max: 10 },
     work: {
       recording: working, counterEpoch: demo.workEpoch || 0, area: Math.round(demo.work.area), time: Math.round(demo.work.time / 1000),
@@ -1169,15 +1172,34 @@ function demoHydraulics(t, dt, working, rpm) {
 }
 
 // Realistic Seeder snapshot as G5Link writes it (seed monitor fitted, row drive, no depth sensor).
+// Settings the display can change, and when (like a planter with cab rate and downforce control only)
+demo.seedSet = { rate: 34000, depthSet: 50, pressure: 55, closing: 50, revision: 1 };
+const DEMO_SEED_ACCESS = { ratePerAcre: 'cab', depthMm: 'stoppedManual', pressurePercent: 'cab', closingPercent: 'stoppedManual' };
+function demoSeederCommand(c) {
+  const fields = { ratePerAcre: 'rate', depthMm: 'depthSet', pressurePercent: 'pressure', closingPercent: 'closing' };
+  const limits = { ratePerAcre: [1, 3000000], depthMm: [5, 100], pressurePercent: [0, 100], closingPercent: [0, 100] };
+  const changes = [...String(c.arg || '').matchAll(/([A-Za-z]+)=(-?[\d.]+)/g)].filter(m => fields[m[1]]).map(m => [m[1], Number(m[2])]);
+  const answer = (ok, text) => { demo.seederCmd = { n: (demo.seederCmd ? demo.seederCmd.n : 0) + 1, ok, text }; };
+  if (!changes.length) return answer(false, 'No setting to change');
+  for (const [key, v] of changes) {
+    if (!(v >= limits[key][0] && v <= limits[key][1])) return answer(false, 'Setting outside allowed range');
+    if (DEMO_SEED_ACCESS[key] !== 'cab' && (demo.speed > 0.5 || demo.turnedOn)) return answer(false, 'Stop and switch off before adjusting mechanical settings');
+  }
+  for (const [key, v] of changes) demo.seedSet[fields[key]] = v;
+  demo.seedSet.revision++;
+  answer(true, 'Applied');
+}
 function demoSeeder(working) {
   const s = demo.t / 1000;
   const skips = +(1.1 + 0.9 * Math.max(0, Math.sin(demo.x / 37 + s / 50))).toFixed(2);
   const doubles = +(0.5 + 0.5 * Math.max(0, Math.sin(demo.z / 29 + 1))).toFixed(2);
-  const rate = 34000, actual = Math.round(rate * (1 - skips / 100 + doubles / 100));
+  const rate = demo.seedSet.rate, actual = Math.round(rate * (1 - skips / 100 + doubles / 100));
   const states = demoRowStates(working);
   return {
     kind: 'planter', crop: 'MAIZE', unit: 'seedsPerAcre', monitor: true, depthSensor: false, fresh: working,
-    rate, actual, skips, doubles, depthSet: 50, pressure: 55, closing: 50,
+    rate, actual, skips, doubles, depthSet: demo.seedSet.depthSet, pressure: demo.seedSet.pressure, closing: demo.seedSet.closing,
+    revision: demo.seedSet.revision, accRate: DEMO_SEED_ACCESS.ratePerAcre, accDepth: DEMO_SEED_ACCESS.depthMm,
+    accPressure: DEMO_SEED_ACCESS.pressurePercent, accClosing: DEMO_SEED_ACCESS.closingPercent,
     moisture: +(0.24 + 0.07 * Math.sin(demo.x / 53) * Math.cos(demo.z / 41)).toFixed(3), compaction: 0.22, soilSource: 'SeasonalCropStress',
     popTarget: rate, popEstablished: Math.round(actual * 0.97), yieldPotential: +(97.5 - skips * 0.8).toFixed(1),
     lph: 39.2,                                       // ~34,000 seeds/ac of corn at ~3,000 seeds/kg, 0.72 kg/L
@@ -1439,6 +1461,7 @@ const server = http.createServer((req, res) => {
         const fid = u.searchParams.get('field');
         return json(200, { tracks: fid === null ? store.tracks(save) : store.tracks(save, fid), version: store.version });
       }
+      if (u.pathname === '/api/ops/seed-rates') return json(200, { rates: store.seedRates(save) });
       if (u.pathname === '/api/ops/work-setup') return json(200, { workSetup: store.workSetup(save), clientDefault: store.db(save).settings.client || null,
         farmDefault: gameFields ? gameFields.farmName || null : null });
       if (u.pathname === '/api/rtk') return json(200, { rtk: DEMO ? demoRtkState() : rtkState });
@@ -1460,6 +1483,7 @@ const server = http.createServer((req, res) => {
         return result;
       });
       if (u.pathname === '/api/ops/settings') return post(c => ({ settings: store.setSettings(save, c) }));
+      if (u.pathname === '/api/ops/seed-rates') return post(c => ({ rates: store.setSeedRates(save, c.crop, c.rates) }));
       if (u.pathname === '/api/ops/tracks') return post(c => {
         if (c.action === 'add') return { track: store.addTrack(save, c.track || {}) };
         if (c.action === 'fromBoundary') return { track: store.trackFromBoundary(save, String(c.fieldId), Number(c.v)) };

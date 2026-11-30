@@ -662,6 +662,15 @@
       </div>
     </div>
 
+    <!-- App window: Seeder Settings (Realistic Seeder): target rate presets, depth, downforce, closing -->
+    <div class="window-wrap" id="seedWin" hidden>
+      <div class="window sd-win">
+        <div class="win-head"><b id="seedTitle">Seeder Settings</b><button class="win-close" data-close="seedWin" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+        <div class="win-body" id="seedBody"></div>
+        <div class="win-foot"><button class="g5btn" data-close="seedWin">Close</button></div>
+      </div>
+    </div>
+
     <!-- App window: Harvest Settings (Realistic Harvesting): each control in its own units, optimum, target engine load -->
     <div class="window-wrap" id="hsWin" hidden>
       <div class="window hs-win">
@@ -807,6 +816,7 @@
 <script src="hydraulics.js"></script>
 <script src="autotrac.js"></script>
 <script src="guidance.js"></script>
+<script src="seeder.js"></script>
 <script src="keys.js"></script>
 <script src="run-pages.js"></script>
 <script src="machine-pages.js"></script>

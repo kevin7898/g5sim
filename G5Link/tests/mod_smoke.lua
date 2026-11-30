@@ -472,18 +472,29 @@ local function rhApi()
 end
 
 local seederCalls = 0
+local seederApplied = {}
 local function seederApi(planter)
     return {
+        applySettings = function(v, revision, changes)
+            if v ~= planter then return false, "Authoritative supported implement required" end
+            if revision ~= 7 then return false, "Settings changed; refresh before applying" end
+            if changes.depthMm ~= nil and changes.depthMm > 100 then return false, "Setting outside allowed range" end
+            local keys = {}
+            for k, val in pairs(changes) do keys[#keys + 1] = k .. "=" .. val end
+            table.sort(keys)
+            seederApplied[#seederApplied + 1] = table.concat(keys, ",")
+            return true, "Applied", 8
+        end,
         version = 2,
         getCapabilities = function(v) if v == planter then return {kind = "planter", seedMonitor = true, depthSensor = false} end return nil, "unsupportedVehicle" end,
         getSnapshot = function(v)
             seederCalls = seederCalls + 1
             if v ~= planter then return nil, "unsupportedVehicle" end
-            return {schemaVersion = 1, kind = "planter", crop = "MAIZE", capabilities = {kind = "planter", seedMonitor = true},
+            return {schemaVersion = 1, revision = 7, kind = "planter", crop = "MAIZE", capabilities = {kind = "planter", seedMonitor = true},
                 settings = {depthMm = 50, pressurePercent = 55, closingPercent = 50},
                 application = {unit = "seedsPerAcre", ratePerAcre = 34000},
                 measurements = {skipsPercent = 1.25, doublesPercent = 0.75, actualRatePerAcre = 34170, speedKmh = 9.8},
-                controls = {sampleFresh = true},
+                controls = {sampleFresh = true, adjustable = {ratePerAcre = "cab", depthMm = "stoppedManual", pressurePercent = "cab", closingPercent = "stoppedManual"}},
                 estimates = {soil = {moisture = 0.27, compaction = 0.2, moistureSource = "SeasonalCropStress"},
                     population = {targetSeedsPerAcre = 34000, establishedSeedsPerAcre = 33100, yieldPotentialPercent = 97.2}},
                 rows = {{row = 1, active = true, targetRatePerAcre = 34000, actualRatePerAcre = 34210, skipsPercent = 1.25, doublesPercent = 0.75},
@@ -668,6 +679,17 @@ do
     eq(t0["g5.implements.implement(0).seeder.row(1)#on"], "false", "seeder row 2 off")
     eq(t0["g5.implements.implement(0).seeder#cv"], nil, "no CV on a planter")
     check(seederCalls <= 2, "seeder snapshot read at most once per second (" .. seederCalls .. " calls in 1 s)")
+    eq(t0["g5.implements.implement(0).seeder#accDepth"], "stoppedManual", "when depth can change")
+    eq(t0["g5.implements.implement(0).seeder#accRate"], "cab", "when the rate can change")
+    -- settings from the display: only known keys, the current revision, the mod's answer reported back
+    G5Link:runCommand(tractor, {name = "seederSet", arg = "ratePerAcre=36000;depthMm=45;bogus=9", value = 0})
+    eq(table.concat(seederApplied, "|"), "depthMm=45,ratePerAcre=36000", "seederSet applies known settings with the revision")
+    G5Link:runCommand(tractor, {name = "seederSet", arg = "depthMm=140", value = 0})
+    eq(G5Link.seederCmd.ok, false, "a refused setting is reported")
+    eq(G5Link.seederCmd.text, "Setting outside allowed range", "with the mod's reason")
+    G5Link:runCommand(tractor, {name = "seederSet", arg = "bogus=1", value = 0})
+    eq(G5Link.seederCmd.text, "No setting to change", "unknown keys change nothing")
+
     eq(t0["g5.vehicle#name"] ~= nil, true, "tractor not treated as a seeder")
     eq(t0["g5.vehicle#id"], "veh-1", "driven vehicle identity")
     local fj = readFile(dir .. "fields.json") or ""
@@ -720,6 +742,8 @@ do
     eq(t["g5.implements.implement(0).fill(0)#title"], "Seeds", "fill title")
     eq(t["g5.combine#tank"], nil, "no combine block for a tractor")
     eq(t["g5.rh#version"], nil, "no Realistic Harvesting block")
+    eq(t["g5.seederCmd#text"], "No setting to change", "the seeder's answer reaches the display")
+    eq(t["g5.seederCmd#n"], "3", "each answer is numbered")
     near(tonumber(t["g5.work#area"]), 12.19 * 10 / 3.6 * 11.25, 1, "worked area after 11.25 s (45 ticks)")
 
     -- fuel accounting: burn 0.5 L

@@ -273,6 +273,14 @@ from `FieldPathPrivateIntegration.lua`:
   coverage files and restores the copy. A bridge restart in the same session changes nothing; a save seen for the first
   time is taken as it is. Not covered: an operation cleared with New Work after the save cannot be brought back.
 
+- **Seeder Settings from the display** (2026-11-30): window (app/seeder.js; Target Rate key, Seeder Settings button on the
+  Planter page) for the target rate with five presets per crop (bridge `settings.seedRates`, /api/ops/seed-rates, per
+  acre in the seeder's units), depth, downforce and closing. Command `seederSet` (arg "ratePerAcre=36000;depthMm=45")
+  calls Realistic Seeder `applySettings(impl, snapshot.revision, changes)`; the answer comes back as g5.seederCmd
+  {n, ok, text}. Telemetry adds `revision` and accRate/accDepth/accPressure/accClosing ("cab", "stoppedManual",
+  "unavailable"); stoppedManual settings are locked in the window while moving or switched on. Rates show in k
+  seeds (ksds/ac or k seeds/ha) or lb/ac / kg/ha. **Not yet checked in game.**
+
 ## Shortcut keys, Harvest Automation, Tillage (scripts/Controls.lua)
 
 - Commands: `pipeToggle` (Pipe.actionEventTogglePipe on the first child with `spec_pipe.numStates > 1`),

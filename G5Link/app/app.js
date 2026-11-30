@@ -280,6 +280,7 @@ $('numOk').onclick = () => {
   if (!numValue || Number.isNaN(v) || !numCb) return;
   numCb(v);
 };
+document.addEventListener('click', e => { if (e.target.closest('[data-seed-settings]') && window.G5Seeder) G5Seeder.open(); });
 $('ccSetBtn').onclick = () => openNumpad(`Cruise Set Speed (${U.speedUnit()})`, v => send('cruiseSet', metric('speed') ? v : v / 0.621371));
 
 // ------------------------------------------------------------ sound + window shade
@@ -1053,6 +1054,7 @@ function renderPlanter(d) {
 
   const kv = (k, val) => `<div class="kv"><span>${k}</span><b>${val}</b></div>`;
   setHtml($('plMonitor'), [
+    `<button class="g5btn pl-settings" data-seed-settings>Seeder Settings</button>`,
     kv('Seed Monitor', sd.monitor ? (live ? 'Live' : 'No recent sample') : 'Not fitted'),
     kv('Downforce', typeof sd.pressure === 'number' ? fmt(sd.pressure, 0) + ' %' : '---'),
     kv('Closing', typeof sd.closing === 'number' ? fmt(sd.closing, 0) + ' %' : '---'),

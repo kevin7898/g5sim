@@ -85,6 +85,12 @@
         txt: window.G5GrainCart ? G5GrainCart.shortText(g) : '--' }; },
       tap: () => window.G5GrainCart && G5GrainCart.open() },
 
+    { id: 'seedrate', app: 'Application', label: 'TARGET RATE', value: true, nostrip: true,
+      help: 'Seeder Settings: the planter or drill target rate and its presets, depth, downforce and closing. The key shows the target.',
+      avail: d => !!(d.implements || []).find(i => i.seeder && typeof i.seeder.rate === 'number'),
+      state: d => { const sd = (d.implements || []).find(i => i.seeder).seeder;
+        return { value: window.G5Seeder ? G5Seeder.rateText(sd, sd.rate) : fmt(sd.rate, 0) }; },
+      tap: () => window.G5Seeder && G5Seeder.open() },
     { id: 'rate', app: 'Application', label: 'RATE', value: true, nostrip: true, help: 'Rate Controller: Auto, manual rate and prescriptions. The key shows the rate.',
       avail: d => !!d.rate,
       state: d => { const r = d.rate; const val = r.rxActive && r.rxRate !== undefined ? fmt(r.rxRate, 2) + '×' : r.system === 'sf' ? fmt(r.value, 2) + '×' : fmt(r.value, 0);
@@ -104,7 +110,7 @@
   const BY_ID = Object.fromEntries(KEYS.map(k => [k.id, k]));
   const APPS = ['Tractor', 'Work', 'Guidance', 'Harvest', 'Application', 'System'];
   const FIXED = ['engine', 'cruise', 'hitch', 'turnon', 'work', 'setup'];
-  const EXTRA = ['autotrac', 'rate', 'headland', 'autospeed', 'graincart', 'pipe', 'fold', 'worklights', 'beacon', 'hazard', 'lights'];
+  const EXTRA = ['autotrac', 'seedrate', 'rate', 'headland', 'autospeed', 'graincart', 'pipe', 'fold', 'worklights', 'beacon', 'hazard', 'lights'];
   const EXTRA_SLOTS = 4;
 
   // ---------------------------------------------------------------- bars (settings.skBars)

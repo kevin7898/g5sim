@@ -500,6 +500,27 @@ button.hv-row { width: 100%; padding: 0; border: 0; background: none; font: inhe
 .hv-mode { cursor: pointer; }
 /* Harvest Settings window */
 .hs-win { width: 820px; }
+/* Seeder Settings window */
+.sd-win { width: 960px; }
+.sd-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 26px; }
+.sd-col h4 { margin: 0 0 8px; font-size: var(--fs-md); color: var(--ink-2); } .sd-col h4 small { font-size: var(--fs-xs); color: var(--muted); margin-left: 6px; }
+.sd-row { display: grid; grid-template-columns: 1fr var(--h-md) 150px var(--h-md); gap: 10px; align-items: center; padding: 6px 0;
+  border-bottom: 1px solid var(--rule); font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
+.sd-row > span small { display: block; font-size: var(--fs-xs); color: #a3261b; font-weight: 700; }
+.sd-step { width: var(--h-md); height: var(--h-md); padding: 0; font-size: var(--fs-xl); font-weight: 700; }
+.sd-val { height: var(--h-md); text-align: center; font: inherit; font-size: var(--fs-lg); font-weight: 700; color: var(--ink); background: var(--cream);
+  border: 2px solid var(--frame); border-radius: 3px; cursor: pointer; }
+.sd-val small { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); margin-left: 5px; }
+.sd-val:disabled { opacity: .55; cursor: default; }
+.sd-presets { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 6px; }
+.sd-preset { display: grid; grid-template-columns: 1fr var(--h-sm); gap: 8px; }
+.sd-use { display: flex; align-items: center; gap: 14px; height: var(--h-sm); padding: 0 14px; border: 2px solid var(--btn-line); border-radius: 6px;
+  background: var(--cream); font: inherit; cursor: pointer; text-align: left; }
+.sd-use b { font-size: var(--fs-lg); } .sd-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #ddd9c6; font-weight: 800; }
+.sd-preset.on .sd-use { background: var(--yellow); border-color: #8a7400; } .sd-preset.on .sd-n { background: #1e1e1b; color: #fff; }
+.sd-use:disabled { opacity: .55; cursor: default; }
+.sd-edit { width: var(--h-sm); height: var(--h-sm); padding: 0; font-size: var(--fs-lg); }
+.pl-settings { width: 100%; height: var(--h-sm); margin-bottom: 6px; }
 .hs-row { display: grid; grid-template-columns: 230px var(--h-md) 150px var(--h-md) 1fr; gap: 12px; align-items: center; padding: 6px 0;
   border-bottom: 1px solid var(--rule); font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
 .hs-row:last-child { border-bottom: 0; }

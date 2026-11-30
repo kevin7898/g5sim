@@ -1976,6 +1976,12 @@ do
     root.spec_sprayer = {workAreaParameters = {isActive = true, lastTotalArea = 16, sprayVehicle = root,
         sprayVehicleFillUnitIndex = 2, lastIsExternallyFilled = false, usage = 0.05, sprayFillLevel = 70, usagePerMin = 42}}
     root.spec_fillUnit = {fillTrigger = {isFilling = false}}
+    -- See & Spray from Soil & Fertilizer (all three targets) and WeedSeeker2 from Precision Farming
+    root["spec_FS25_SoilFertilizer.sfNozzleEffects"] = {seeSprayWeed = true, seeSprayPest = true, seeSprayDisease = true,
+        hasCustomEffects = true, numCustomEffects = 10, sectionActive = {true, false, false}}
+    root.sfGetNumNozzleEffectsActive = function() return 4, 0.4 end
+    root["spec_FS25_precisionFarming.weedSpotSpray"] = {isEnabled = true}
+    root.getNumExtendedSprayerNozzleEffectsActive = function() return 6, 0.6 end
     for _, wa in ipairs(root.spec_workArea.workAreas) do wa.lastProcessingTime = 400 end
     g_localPlayer = {getCurrentVehicle = function() return root end}
     g_currentMission.missionInfo = {savegameIndex = 2}
@@ -1992,6 +1998,14 @@ do
     eq(t[k .. ".sprayer#tank"], "2", "stock sprayer active tank index")
     eq(t[k .. ".sprayer#applying"], "true", "stock sprayer applying with processed area")
     eq(t[k .. ".sprayer#flowLpm"], "42.000000", "native flow reported during application")
+    eq(t[k .. ".sprayer.spot(0)#source"], "soilFertilizer", "Soil & Fertilizer See & Spray found by spec suffix")
+    eq(t[k .. ".sprayer.spot(0)#pest"], "true", "See & Spray targets reported")
+    eq(t[k .. ".sprayer.spot(0)#active"], "false", "fertilizer is not a See & Spray target")
+    eq(t[k .. ".sprayer.spot(0)#nozzlesOn"], "4", "See & Spray nozzles on")
+    eq(t[k .. ".sprayer.spot(0)#sectionsOff"], "2", "See & Spray sections shut off")
+    eq(t[k .. ".sprayer.spot(1)#source"], "precisionFarming", "Precision Farming WeedSeeker2 found")
+    eq(t[k .. ".sprayer.spot(1)#active"], "true", "WeedSeeker2 also works liquid fertilizer")
+    eq(t[k .. ".sprayer.spot(1)#nozzles"], "10", "nozzle count from the active share")
     eq(t[k .. ".input#liters"], "70.000000", "native internal supply used for metering")
     eq(t[k .. ".input#product"], "LIQUIDFERTILIZER", "metering identifies the product")
     root.spec_fillUnit.fillTrigger.isFilling = true

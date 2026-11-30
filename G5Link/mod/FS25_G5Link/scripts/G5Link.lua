@@ -410,6 +410,77 @@ local function boomEdges(nodes, edge, sections, direction)
     return nil
 end
 
+-- Spot spraying (See & Spray). Two mods add it as a shop configuration:
+--  * Realistic Soil & Fertilizer, spec "<mod>.sfNozzleEffects": seeSprayWeed / seeSprayPest / seeSprayDisease, the nozzles
+--    on (sfGetNumNozzleEffectsActive -> n, share) and each boom section's decision (sectionActive[index] = bool). It
+--    shuts nozzles off where the target's pressure is under its threshold (weed 15, pest 10, disease 10).
+--  * Precision Farming, spec "<mod>.weedSpotSpray": isEnabled (WeedSeeker2), nozzles on through
+--    getNumExtendedSprayerNozzleEffectsActive. Herbicide only goes on weeds; liquid fertilizer skips fertilized ground.
+-- The spec table names carry the mod's folder name, so they are found by suffix once per vehicle.
+local SPOT_SUFFIX = {soilFertilizer = ".sfNozzleEffects", precisionFarming = ".weedSpotSpray"}
+local spotKeys = setmetatable({}, {__mode = "k"})
+local function spotSpecs(impl)
+    local keys = spotKeys[impl]
+    if keys == nil then
+        keys = {}
+        for key, value in pairs(impl) do
+            if type(key) == "string" and type(value) == "table" and key:sub(1, 5) == "spec_" then
+                for source, suffix in pairs(SPOT_SUFFIX) do
+                    if key:sub(-#suffix) == suffix then keys[source] = key end
+                end
+            end
+        end
+        spotKeys[impl] = keys
+    end
+    return keys
+end
+local function productTarget(name)
+    name = tostring(name or ""):upper()
+    if name:find("HERBICIDE") then return "weed" end
+    if name:find("INSECTICIDE") or name:find("PESTICIDE") then return "pest" end
+    if name:find("FUNGICIDE") then return "disease" end
+    if name:find("FERTILIZER") then return "fertilizer" end
+    return ""
+end
+local function nozzleShare(impl, fname)
+    local n, share = call(impl, fname)
+    if type(n) == "number" and type(share) == "number" and share == share then return n, share end
+    return nil, nil
+end
+local function readSpotSpray(impl, applying, productName)
+    local list, keys, target = {}, spotSpecs(impl), productTarget(productName)
+    local sf = keys.soilFertilizer and impl[keys.soilFertilizer]
+    if type(sf) == "table" and (sf.seeSprayWeed or sf.seeSprayPest or sf.seeSprayDisease) then
+        local covers = (target == "weed" and sf.seeSprayWeed) or (target == "pest" and sf.seeSprayPest)
+            or (target == "disease" and sf.seeSprayDisease)
+        local e = {source = "soilFertilizer", weed = sf.seeSprayWeed == true, pest = sf.seeSprayPest == true,
+            disease = sf.seeSprayDisease == true, target = target, active = applying == true and covers == true}
+        if sf.hasCustomEffects and (sf.numCustomEffects or 0) > 0 then
+            e.nozzles = sf.numCustomEffects
+            e.nozzlesOn = nozzleShare(impl, "sfGetNumNozzleEffectsActive")
+        end
+        if type(sf.sectionActive) == "table" then
+            local total, off = 0, 0
+            for _, on in pairs(sf.sectionActive) do
+                total = total + 1
+                if on == false then off = off + 1 end
+            end
+            e.sections, e.sectionsOff = total, off
+        end
+        list[#list + 1] = e
+    end
+    local pf = keys.precisionFarming and impl[keys.precisionFarming]
+    if type(pf) == "table" and pf.isEnabled then
+        local e = {source = "precisionFarming", weed = true, target = target,
+            active = applying == true and (target == "weed" or target == "fertilizer")}
+        local n, share = nozzleShare(impl, "getNumExtendedSprayerNozzleEffectsActive")
+        if n ~= nil and share > 0 then e.nozzles, e.nozzlesOn = math.floor(n / share + 0.5), n
+        elseif n ~= nil then e.nozzlesOn = n end
+        list[#list + 1] = e
+    end
+    return #list > 0 and list or nil
+end
+
 local function splitSprayerBoom(impl, area, s)
     local mode = impl.spec_variableWorkWidth
     if mode == nil or mode.isActive ~= true or mode.hasCenter ~= true or #s.geometry ~= 1 or not s.geometry[1]
@@ -567,6 +638,7 @@ function G5Link:getImplementState(impl)
             productTitle = product and product.title, level = index and call(impl, "getFillUnitFillLevel", index),
             cap = index and call(impl, "getFillUnitCapacity", index),
             applying = params and applying }
+        s.sprayer.spot = readSpotSpray(impl, applying, product and product.name)
         -- FS25 varies the coverage with ground speed, but its stock volumetric flow can
         -- continue at a stop. Do not report the scheduled flow for a partially supplied tick.
         if params ~= nil then
@@ -1130,6 +1202,17 @@ function G5Link:writeImplementsTo(xml, base, vehicle, ox, oz)
             if type(b.cap) == "number" then xml:setFloat(k .. "#cap", round(b.cap, 0)) end
             if b.product ~= nil then xml:setString(k .. "#product", b.product) end
             if type(b.productTitle) == "string" and b.productTitle ~= "" then xml:setString(k .. "#productTitle", b.productTitle) end
+            for n, e in ipairs(b.spot or {}) do
+                local sk = string.format("%s.spot(%d)", k, n - 1)
+                xml:setString(sk .. "#source", e.source)
+                for _, field in ipairs({"weed", "pest", "disease", "active"}) do
+                    if e[field] ~= nil then xml:setBool(sk .. "#" .. field, e[field]) end
+                end
+                xml:setString(sk .. "#target", e.target)
+                for _, field in ipairs({"nozzles", "nozzlesOn", "sections", "sectionsOff"}) do
+                    if type(e[field]) == "number" then xml:setInt(sk .. "#" .. field, e[field]) end
+                end
+            end
             if b.boom ~= nil then
                 local bk = k .. ".boom"
                 for _, field in ipairs({"left", "right", "leftMax", "rightMax"}) do

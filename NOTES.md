@@ -313,6 +313,16 @@ from `FieldPathPrivateIntegration.lua`:
   Width to Boom & Sections; Ground Speed to Machine Monitor; Work Totals to Work Monitor. Boom groups render from
   machine-pages.js boomView(d) (status in boomStatus; delegated [data-boom-side] click sends boomWidth). The demo
   sprayer now has a 3 + 3 group boom (demo.boom, boomWidth handled in the demo). No Deere sprayer run page reference.
+- **See & Spray / spot spraying** (2026-11-30): the mod reads Realistic Soil & Fertilizer's See & Spray (spec
+  `<mod>.sfNozzleEffects`: seeSprayWeed/Pest/Disease, sfGetNumNozzleEffectsActive, sectionActive) and Precision
+  Farming's WeedSeeker2 (spec `<mod>.weedSpotSpray`: isEnabled, getNumExtendedSprayerNozzleEffectsActive); spec keys
+  found by suffix once per vehicle. Telemetry `sprayer.spot(n)` #source #weed #pest #disease #target
+  (weed/pest/disease/fertilizer from the product name) #active #nozzles #nozzlesOn #sections #sectionsOff. Both are
+  shop configurations with no runtime switch, so the display only reads them. See & Spray module on Spraying and
+  Boom & Sections (state, targets with Soil & Fertilizer field pressures, nozzles on, sections off, product saved =
+  average share of nozzles off while spot spraying in this field), the Application tile shows it, and a See & Spray
+  window explains thresholds (RSF: weed 15, pest 10, disease 10; WeedSeeker2: herbicide on weeds, liquid fertilizer
+  on unfertilized field). Untested in game.
 - **Seeder Settings from the display** (2026-11-30): window (app/seeder.js; Target Rate key, Seeder Settings button on the
   Planter page) for the target rate with five presets per crop (bridge `settings.seedRates`, /api/ops/seed-rates, per
   acre in the seeder's units), depth, downforce and closing. Command `seederSet` (arg "ratePerAcre=36000;depthMm=45")

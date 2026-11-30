@@ -132,7 +132,7 @@ function implementFromNode(node) {
     seeder: seederFromNode(child(node, 'seeder')),
     section: sectionFromNode(child(node, 'section')),
     tillage: child(node, 'tillage')?.attrs || null,
-    sprayer: boom ? { ...sprayer.attrs, boom: boom.attrs } : sprayer?.attrs || null,
+    sprayer: sprayer ? { ...sprayer.attrs, ...(boom ? { boom: boom.attrs } : {}), spot: children(sprayer, 'spot').map(c => c.attrs) } : null,
     input: child(node, 'input')?.attrs || null,
   };
 }
@@ -963,7 +963,11 @@ function demoSprayer(t, meters, working) {
     sprayer: { provider: 'demo', master: demo.turnedOn && phase >= 3000 && phase < 43000,
       applying: working, tank: 1, product: tank.type, productTitle: tank.title, level: tank.level, cap: capacity,
       flowLpm: working ? +(t.vehicle.speed * width * 0.09 * 1000 / 60).toFixed(2) : 0,
-      boom: { left: demo.boom.left, right: demo.boom.right, leftMax: 3, rightMax: 3, canSet: true } } }];
+      boom: { left: demo.boom.left, right: demo.boom.right, leftMax: 3, rightMax: 3, canSet: true },
+      // spot spraying as Soil & Fertilizer and Precision Farming report it (fertilizer: only WeedSeeker2 acts on it)
+      spot: [{ source: 'soilFertilizer', weed: true, pest: true, disease: true, target: 'fertilizer', active: false, nozzles: 48, nozzlesOn: 48, sections: 7, sectionsOff: 0 },
+        { source: 'precisionFarming', weed: true, target: 'fertilizer', active: working, nozzles: 48,
+          nozzlesOn: working ? Math.round(48 * (0.55 + 0.35 * Math.abs(Math.sin(demo.x / 23)))) : 0 }] } }];
   return t;
 }
 

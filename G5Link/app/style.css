@@ -218,6 +218,14 @@ svg { display: block; }
 .tl-h4 { margin-top: 16px !important; }
 .pm-txt { display: block; font-size: var(--fs-lg); white-space: normal; text-align: center; line-height: 1.1; max-width: 100%; overflow: hidden; }
 .pm-m-spTank .pm-fert { flex-direction: column; align-items: stretch; gap: 10px; } .pm-m-spTank .pm-fert .pm-meter { width: 100%; }
+.pm-spot { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+.pm-spot .pm-kv { font-size: var(--fs-sm); gap: 2px 10px; } .pm-spot .pm-kv b { font-size: var(--fs-md); }
+.pm-line { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); } .pm-line b { color: var(--ink); }
+.pm-dots { display: flex; gap: 6px; flex-wrap: wrap; }
+.pm-dot { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); padding: 1px 7px; border: 1px solid var(--rule); border-radius: 10px; background: var(--cream); }
+.pm-dot.on { color: #1f8a36; border-color: var(--tile-on); }
+.pm-saved { margin-top: auto; }
+.pm-m-seeSpray .pm-body { overflow: auto; }
 .pm-boom { flex-wrap: wrap; justify-content: center; }
 .tl-list { justify-content: flex-start; overflow: auto; }
 .pm-tools .g5btn.on { outline: 3px solid var(--tile-on); outline-offset: -3px; }

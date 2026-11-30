@@ -5,6 +5,7 @@
   let laneTarget = null;
   let boomRequest = null;
   let boomOwner = null;
+  let boomStatus = '';   // the last width change: waiting, confirmed or not
   let job = { key: null, totals: null, next: 0 };
   const position = $('plSection');
   const unitsArea = n => Number.isFinite(n) ? `${fmt(U.areaFromHa(n), 2)} ${U.areaUnit()}` : '—';
@@ -54,7 +55,10 @@
     setHtml(info, pairs([[`${name} ${selectedLane + 1}`, stateName(bit, row)], ['Target', seedRate(row?.target)], ['Actual', seedRate(row?.actual)], ['Deviation', delta]]));
   }
 
-  function renderBoom(d, tool, index) {
+  // Boom groups as html for the boom module (spray-modules.js), and the state of a pending width change
+  function boomView(d) {
+    const index = (d.implements || []).findIndex(i => i.sprayer);
+    const tool = d.implements?.[index];
     const sprayer = tool?.sprayer;
     const boom = sprayer?.boom;
     const target = commandTarget(d);
@@ -62,23 +66,22 @@
     const owner = boom && target ? JSON.stringify([target.session, target.save, target.vehicle, tool.id]) : null;
     if (owner !== boomOwner) {
       boomOwner = owner;
-      $('boomCommand').textContent = '';
+      boomStatus = '';
     }
     if (boomRequest) {
       const req = boomRequest;
       if (!canSet || req.index !== index || req.target.implement !== tool.id || req.target.session !== target.session
           || req.target.save !== target.save || req.target.vehicle !== target.vehicle) {
         boomRequest = null;
-        $('boomCommand').textContent = 'Sprayer control changed.';
+        boomStatus = 'Sprayer control changed.';
       } else if (req.id !== null && d.lastCmd >= req.id) {
         boomRequest = null;
-        $('boomCommand').textContent = boom[req.side] === req.count ? 'Width confirmed by the sprayer.' : 'Sprayer did not confirm the requested width.';
+        boomStatus = boom[req.side] === req.count ? 'Width confirmed by the sprayer.' : 'Sprayer did not confirm the requested width.';
       }
     }
     if (!boom) {
-      setHtml($('boomStrip'), sprayer ? `<div class="lane-mark broadcast ${sprayer.applying ? 'on' : ''}">Broadcast</div>` : '');
-      $('boomNote').textContent = sprayer ? 'Broadcast application.' : 'Boom sections are unavailable.';
-      return;
+      return { strip: sprayer ? `<div class="lane-mark broadcast ${sprayer.applying ? 'on' : ''}">Broadcast</div>` : '',
+        note: sprayer ? 'Broadcast application.' : 'Boom sections are unavailable.', status: boomStatus };
     }
     const group = (side, n) => {
       const enabled = n <= boom[side];
@@ -89,36 +92,9 @@
     };
     const left = Array.from({ length: boom.leftMax }, (_, i) => group('left', boom.leftMax - i)).join('');
     const right = Array.from({ length: boom.rightMax }, (_, i) => group('right', i + 1)).join('');
-    setHtml($('boomStrip'), `${left}<div class="lane-mark broadcast on" aria-label="Center group, enabled">C</div>${right}`);
-    $('boomNote').textContent = canSet ? 'Tap a wing group to change its outer edge.'
-      : d.vehicle?.ai ? 'The AI worker controls the boom width.' : 'Boom width controls are unavailable.';
-  }
-
-  function renderSpray(d, boom) {
-    const index = (d.implements || []).findIndex(i => i.sprayer);
-    const tool = d.implements?.[index];
-    const sprayer = tool?.sprayer;
-    const rate = d.rate;
-    const opState = sprayer?.applying === true ? 'Applying' : sprayer?.applying === false ? 'Idle' : 'Unavailable';
-    const width = tool?.width > 0 ? U.width(tool.width) : null;
-    const flow = d.link === 'live' && Number.isFinite(sprayer?.flowLpm) ? `${fmt(U.vol(sprayer.flowLpm), 1)} ${U.volUnit()}/min` : '—';
-    if (boom) {
-      setHtml($('boomReadings'), pairs([['Master', yes(sprayer?.master)], ['Application', opState], ['Work Job', d.workJob?.active ? 'Open' : 'Idle'],
-        ['Working Width', width], ['Flow', flow], ['Pressure', '—']]));
-      renderBoom(d, tool, index);
-      return;
-    }
-    $('sprayTitle').textContent = tool?.name || 'Spraying';
-    const tankPct = sprayer?.cap > 0 && Number.isFinite(sprayer.level) ? sprayer.level / sprayer.cap * 100 : null;
-    setHtml($('sprayTiles'), [tile('Tank', tankPct === null ? '—' : fmt(tankPct, 0), tankPct === null ? '' : '%', { pct: tankPct, sub: vol(sprayer?.level) }),
-      tile('Application', opState, '', { on: sprayer?.applying === true }), tile('Working Width', width || '—')].join(''));
-    const target = rate?.value != null ? rate.system === 'sf' ? `${fmt(rate.value, 2)}×` : `Level ${fmt(rate.value, 0)}` : '—';
-    const measured = d.link === 'live' && sprayer?.applying && d.applicationRate?.implement === tool.id ? d.applicationRate?.litersPerHa : null;
-    const actual = Number.isFinite(measured) ? `${fmt(U.vol(measured) / U.areaFromHa(1), 1)} ${U.volUnit()}/${U.areaUnit()}` : '—';
-    const product = sprayer?.product !== 'UNKNOWN' && (sprayer?.productTitle || sprayer?.product);
-    setHtml($('sprayReadings'), pairs([['Product', product || d.workSetup?.product], ['Target setting', target], ['Actual Rate', actual], ['Flow', flow],
-      ['Worked', unitsArea(job.totals?.workedHa)], ['Applied', unitsArea(job.totals?.appliedHa)], ['Mapped Product Used', vol(job.totals?.productUsed?.quantity)]]));
-    $('sprayRates').hidden = !rate;
+    return { strip: `${left}<div class="lane-mark broadcast on" aria-label="Center group, enabled">C</div>${right}`,
+      note: canSet ? 'Tap a wing group to change its outer edge.' : d.vehicle?.ai ? 'The AI worker controls the boom width.' : 'Boom width controls are unavailable.',
+      status: boomStatus };
   }
 
   function mount(name) {
@@ -128,18 +104,16 @@
 
   function render(d) {
     const page = settings.pageName;
-    if (['Tillage', 'Tillage Summary', 'Spraying'].includes(page)) syncJob(d);
+    if (['Tillage', 'Tillage Summary', 'Spraying', 'Boom & Sections'].includes(page)) syncJob(d);
     if (page === 'Section Control') renderLanes(d, true);
-    if (page === 'Spraying' || page === 'Boom & Sections') renderSpray(d, page === 'Boom & Sections');
   }
 
   $('sectionRunLanes').onclick = e => {
     const hit = e.target.closest('[data-run-lane]');
     if (hit) { selectedLane = Number(hit.dataset.runLane); renderLanes(data, true); $('sectionRunLanes').querySelector(`[data-run-lane="${selectedLane}"]`)?.focus(); }
   };
-  $('spraySectionPage').onclick = () => showPage('Boom & Sections');
-  $('sprayRates').onclick = () => window.G5Rate?.open();
-  $('boomStrip').onclick = async event => {
+  const redraw = () => G5Planting.render(data);
+  document.addEventListener('click', async event => {
     const button = event.target.closest('[data-boom-side]');
     const target = commandTarget(data);
     if (!button || button.disabled || boomRequest || !target || data.link !== 'live' || data.vehicle?.ai) return;
@@ -151,25 +125,25 @@
     const count = group <= boom[side] ? group - 1 : group;
     const req = { target: { ...target, implement: tool.id }, index, side, count, id: null };
     boomRequest = req;
-    $('boomCommand').textContent = 'Waiting for the sprayer.';
-    renderBoom(data, tool, index);
+    boomStatus = 'Waiting for the sprayer.';
+    redraw();
     req.id = await send('boomWidth', count, index, null, side, req.target);
     if (boomRequest !== req) return;
     if (req.id === null) {
       boomRequest = null;
-      $('boomCommand').textContent = 'Width change could not be sent.';
-      render(data);
+      boomStatus = 'Width change could not be sent.';
+      redraw();
       return;
     }
-    render(data);
+    redraw();
     setTimeout(() => {
       if (boomRequest !== req) return;
       boomRequest = null;
-      $('boomCommand').textContent = 'No confirmation from the sprayer.';
-      render(data);
+      boomStatus = 'No confirmation from the sprayer.';
+      redraw();
     }, 3500);
-  };
-  window.G5MachinePages = { mount, render, jobTotals: () => job.totals };
+  });
+  window.G5MachinePages = { mount, render, jobTotals: () => job.totals, boomView };
   mount(settings.pageName);
   render(data);
 })();

@@ -708,6 +708,7 @@ function demoCommand(c) {
       break;
     }
     case 'rtk': demoRtkCommand(c); break;
+    case 'boomWidth': if ((c.arg === 'left' || c.arg === 'right') && c.value >= 0 && c.value <= 3) demo.boom[c.arg] = c.value; break;
     case 'section': demo.section.on = c.value === 1 ? true : c.value === 0 ? false : !demo.section.on; break;
     case 'sectionOverlap': if ([0, 1, 2].includes(c.value)) demo.section.overlap = c.value; break;
     case 'grainCartNext': break;
@@ -961,7 +962,8 @@ function demoSprayer(t, meters, working) {
     geometry: demoAreas(1, width, -5), fills: [tank], input: working ? { tank: 1, product: tank.type, liters: demo.sprayTank } : null,
     sprayer: { provider: 'demo', master: demo.turnedOn && phase >= 3000 && phase < 43000,
       applying: working, tank: 1, product: tank.type, productTitle: tank.title, level: tank.level, cap: capacity,
-      flowLpm: working ? +(t.vehicle.speed * width * 0.09 * 1000 / 60).toFixed(2) : 0 } }];
+      flowLpm: working ? +(t.vehicle.speed * width * 0.09 * 1000 / 60).toFixed(2) : 0,
+      boom: { left: demo.boom.left, right: demo.boom.right, leftMax: 3, rightMax: 3, canSet: true } } }];
   return t;
 }
 
@@ -1194,6 +1196,7 @@ function demoHydraulics(t, dt, working, rpm) {
 
 // Realistic Seeder snapshot as G5Link writes it (seed monitor fitted, row drive, no depth sensor).
 // Settings the display can change, and when (like a planter with cab rate and downforce control only)
+demo.boom = { left: 3, right: 3 };                // demo sprayer boom groups enabled per wing
 demo.seedSet = { rate: 34000, depthSet: 50, pressure: 55, closing: 50, revision: 1 };
 const DEMO_SEED_ACCESS = { ratePerAcre: 'cab', depthMm: 'stoppedManual', pressurePercent: 'cab', closingPercent: 'stoppedManual' };
 function demoSeederCommand(c) {

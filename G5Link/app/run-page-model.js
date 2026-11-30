@@ -18,7 +18,7 @@
     seeder: { name: 'Planting & Drilling', pages: ['Planter', 'Planter & Fertilizer Summary', 'Guidance', 'Planter Summary', 'Planter Details', 'Section Control', 'Hydraulics', 'EPG'] },
     // Deere's combine set (Harvest Logistics, Harvesting, Work Monitor, Harvest Automation)
     combine: { name: 'Harvest', pages: ['Harvest Logistics', 'Harvesting', 'Work Monitor', 'Harvest Automation', 'Guidance', 'Hydraulics', 'EPG'] },
-    sprayer: { name: 'Spraying', pages: ['Guidance', 'Spraying', 'Boom & Sections', 'Work Monitor', 'Implement Details', 'Hydraulics', 'EPG'] },
+    sprayer: { name: 'Spraying', pages: ['Spraying', 'Boom & Sections', 'Guidance', 'Work Monitor', 'Implement Details', 'Hydraulics', 'EPG'] },
   };
   const defaults = value => value && typeof value === 'object' ? value : {};
   const list = value => Array.isArray(value) ? value : [];

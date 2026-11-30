@@ -303,28 +303,7 @@
         </div>
       </section>
 
-      <section class="page" data-name="Spraying">
-        <div class="page-grid machine-split">
-          <div class="module"><div class="mod-title" id="sprayTitle">Spraying</div><div class="machine-panel">
-            <div class="tiles t3 compact" id="sprayTiles"></div>
-            <div class="machine-readings" id="sprayReadings"></div>
-            <div class="run-actions"><button class="g5btn" id="spraySectionPage">Boom &amp; Sections</button><button class="g5btn" id="sprayRates">Rate Controller</button></div>
-          </div></div>
-          <div class="machine-map full" data-shared-map></div>
-        </div>
-      </section>
-
-      <section class="page" data-name="Boom &amp; Sections">
-        <div class="page-grid machine-split">
-          <div class="module"><div class="mod-title">Boom &amp; Sections</div><div class="machine-panel">
-            <div class="machine-readings" id="boomReadings"></div>
-            <div class="lane-strip" id="boomStrip" aria-label="Application width"></div>
-            <p id="boomNote" class="hint"></p>
-            <p id="boomCommand" class="machine-command" role="status"></p>
-          </div></div>
-          <div class="machine-map full" data-shared-map></div>
-        </div>
-      </section>
+      <!-- Sprayer run pages (Spraying, Boom & Sections) are built by spray-modules.js -->
 
       <!-- Run page: Hydraulics (Realistic Hydraulics: SCVs, pump flow, pressure, oil temperature) -->
       <section class="page" data-name="Hydraulics">
@@ -657,6 +636,7 @@
 <script src="modules.js"></script>
 <script src="harvest-modules.js"></script>
 <script src="tillage-modules.js"></script>
+<script src="spray-modules.js"></script>
 <script src="app.js"></script>
 <script src="layers.js"></script>
 <script src="boundary.js"></script>

@@ -216,6 +216,9 @@ svg { display: block; }
 .pm-m-truset .tl-levels, .tl-win .tl-levels { height: var(--h-sm); }
 .pm-m-truset .tl-levels button, .tl-win .tl-levels button { min-width: 0; font-size: var(--fs-md); }
 .tl-h4 { margin-top: 16px !important; }
+.pm-txt { display: block; font-size: var(--fs-lg); white-space: normal; text-align: center; line-height: 1.1; max-width: 100%; overflow: hidden; }
+.pm-m-spTank .pm-fert { flex-direction: column; align-items: stretch; gap: 10px; } .pm-m-spTank .pm-fert .pm-meter { width: 100%; }
+.pm-boom { flex-wrap: wrap; justify-content: center; }
 .tl-list { justify-content: flex-start; overflow: auto; }
 .pm-tools .g5btn.on { outline: 3px solid var(--tile-on); outline-offset: -3px; }
 .sd-rows { display: grid; grid-template-columns: 50px 1fr 1fr 1fr; gap: 3px 10px; max-height: 300px; overflow: auto; font-size: var(--fs-md); }

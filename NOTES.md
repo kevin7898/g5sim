@@ -306,6 +306,13 @@ from `FieldPathPrivateIntegration.lua`:
   Width and Tools to Implement Details. Depth status is app.js `tlStatus`; G5Grid.define takes an `after(d)` hook
   for per-frame window renders; machine-pages.js exposes jobTotals() for Work Summary. No Deere tillage run page
   reference exists, so the content is the old page's, regridded.
+- **Sprayer run pages on the module grid** (2026-11-30, app/spray-modules.js): Spraying (8 tiles, map, Boom
+  Sections, Tank, Work Totals) and Boom & Sections (Boom Sections, Spray System, large map); set Spraying, Boom &
+  Sections, Guidance, ... Taps: Target Rate, Flow and Spray System open the Rate Controller; Actual Rate opens the
+  large map on the rate layer; Product opens Work Setup; Tank goes to Implement Details; Application and Working
+  Width to Boom & Sections; Ground Speed to Machine Monitor; Work Totals to Work Monitor. Boom groups render from
+  machine-pages.js boomView(d) (status in boomStatus; delegated [data-boom-side] click sends boomWidth). The demo
+  sprayer now has a 3 + 3 group boom (demo.boom, boomWidth handled in the demo). No Deere sprayer run page reference.
 - **Seeder Settings from the display** (2026-11-30): window (app/seeder.js; Target Rate key, Seeder Settings button on the
   Planter page) for the target rate with five presets per crop (bridge `settings.seedRates`, /api/ops/seed-rates, per
   acre in the seeder's units), depth, downforce and closing. Command `seederSet` (arg "ratePerAcre=36000;depthMm=45")

@@ -22,6 +22,7 @@
   const OPENS = { location: 'location', guidance: 'guidance', gauge: 'gauge', vacuum: 'vacuum', presets: null, counters: 'counters' };
   const MODULES = {};
   const OPEN = {};
+  const AFTER = [];   // per-frame hooks of other module files (their windows)
   const host = (m, i) => m === 'map' ? '<div class="machine-map pm-map" data-shared-map></div>'
     : m === 'section' ? '<div class="pm-body" id="plSectionHome"><div class="side-body compact" id="plSection"></div></div>'
       : `<div class="pm-body" data-pm="${m}" data-pm-i="${i}"${OPENS[m] ? ` data-pm-open="${OPENS[m]}" role="button" tabindex="0"` : ''}></div>`;
@@ -197,6 +198,7 @@
     const lim = alarms().singLow;
     edge('plSing', sing !== null && sd.fresh && sing < lim, `Singulation below ${fmt(lim, 0)}%.`, 'warn');
     for (const big of document.querySelectorAll('.pm-big-map')) if (!big.closest('.page.active')) shrinkMap(big);
+    for (const f of AFTER) f(d);
     const page = document.querySelector('.pm-page.active');
     if ((page && page.querySelector('#plSection')) || settings.pageName === 'Section Control') renderSection(d, imp);
     if (!page) return;
@@ -257,7 +259,8 @@
   window.G5Planting = { render, pages: Object.keys(PAGES) };
   // for other machines' module files: add pages, their modules (fn(d) -> html), titles, body taps and tap actions
   window.G5Grid = {
-    define({ pages, modules, titles, opens, actions }) {
+    define({ pages, modules, titles, opens, actions, after }) {
+      if (after) AFTER.push(after);
       Object.assign(MODULES, modules); Object.assign(TITLES, titles); Object.assign(OPENS, opens || {}); Object.assign(OPEN, actions || {});
       addPages(pages);
     },

@@ -298,6 +298,14 @@ from `FieldPathPrivateIntegration.lua`:
   to Harvest Automation; Fuel Rate to Machine Monitor; Throughput, Productivity and Field Totals to Work Monitor.
   The old harvest markup is gone; renderHarvest keeps the alerts and window, renderHarvestAuto the trend sampling.
   Work Monitor is still the shared tile page (not yet a grid page).
+- **Tillage run pages on the module grid** (2026-11-30, app/tillage-modules.js): Tillage (8 tiles, map, TruSet
+  Depth with set point / presets / levels, Tools, Work Summary) and Tillage Summary (Counters, Guidance, Location,
+  large map, Working Depth, Work Summary); set Tillage, Tillage Summary, Guidance, Work Monitor, Implement Details,
+  Tractor, Hydraulics, EPG. Working Depth tile and module open the TruSet Depth window (#tlWin, same controls plus
+  tools and depth sources); speed, load and fuel tiles go to Machine Monitor, area and work rate to Work Monitor, Tool
+  Width and Tools to Implement Details. Depth status is app.js `tlStatus`; G5Grid.define takes an `after(d)` hook
+  for per-frame window renders; machine-pages.js exposes jobTotals() for Work Summary. No Deere tillage run page
+  reference exists, so the content is the old page's, regridded.
 - **Seeder Settings from the display** (2026-11-30): window (app/seeder.js; Target Rate key, Seeder Settings button on the
   Planter page) for the target rate with five presets per crop (bridge `settings.seedRates`, /api/ops/seed-rates, per
   acre in the seeder's units), depth, downforce and closing. Command `seederSet` (arg "ratePerAcre=36000;depthMm=45")

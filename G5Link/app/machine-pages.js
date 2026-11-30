@@ -30,13 +30,6 @@
     }).catch(() => { /* retried on the next telemetry frame */ });
   }
 
-  function renderTillage(d) {
-    const tool = (d.implements || []).find(i => i.tillage);
-    const toolStatus = tool?.processing?.includes(true) ? 'Active' : tool?.areas?.includes(true) ? 'Ready' : status(d);
-    setHtml($('tlWork'), pairs([['Ground work', toolStatus], ['Unique field area', unitsArea(job.totals?.fieldHa != null ? job.totals.workedHa : null)],
-      ['Field overlap', unitsArea(job.totals?.fieldHa != null ? job.totals.overlapHa : null)]]));
-  }
-
   function renderLanes(d, dedicated) {
     const plant = (d.implements || []).find(i => i.seeder || i.operation === 'seeding');
     const sc = plant?.section;
@@ -135,8 +128,7 @@
 
   function render(d) {
     const page = settings.pageName;
-    if (['Tillage', 'Spraying'].includes(page)) syncJob(d);
-    if (page === 'Tillage') renderTillage(d);
+    if (['Tillage', 'Tillage Summary', 'Spraying'].includes(page)) syncJob(d);
     if (page === 'Section Control') renderLanes(d, true);
     if (page === 'Spraying' || page === 'Boom & Sections') renderSpray(d, page === 'Boom & Sections');
   }
@@ -177,7 +169,7 @@
       render(data);
     }, 3500);
   };
-  window.G5MachinePages = { mount, render };
+  window.G5MachinePages = { mount, render, jobTotals: () => job.totals };
   mount(settings.pageName);
   render(data);
 })();

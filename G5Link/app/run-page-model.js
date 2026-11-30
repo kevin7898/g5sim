@@ -13,7 +13,7 @@
   };
   const factory = {
     tractor: { name: 'Tractor', pages: ['Guidance', 'Tractor', 'Work Monitor', 'Implement Details', 'Machine Monitor', 'Field', 'Hydraulics', 'EPG'] },
-    tillage: { name: 'Tillage', pages: ['Guidance', 'Tillage', 'Work Monitor', 'Implement Details', 'Tractor', 'Hydraulics', 'EPG'] },
+    tillage: { name: 'Tillage', pages: ['Tillage', 'Tillage Summary', 'Guidance', 'Work Monitor', 'Implement Details', 'Tractor', 'Hydraulics', 'EPG'] },
     // Deere's planting set (Planter Overview, Planter & Fertilizer Summary, Guidance, Planter Summary, Planter Details)
     seeder: { name: 'Planting & Drilling', pages: ['Planter', 'Planter & Fertilizer Summary', 'Guidance', 'Planter Summary', 'Planter Details', 'Section Control', 'Hydraulics', 'EPG'] },
     // Deere's combine set (Harvest Logistics, Harvesting, Work Monitor, Harvest Automation)

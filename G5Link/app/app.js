@@ -50,6 +50,7 @@ const PAGE_RULES = {
   'Harvest Automation': d => !!d.combine,
   'Harvest Logistics': d => !!d.combine,
   'Tillage': d => (d.implements || []).some(i => i.tillage),
+  'Tillage Summary': d => (d.implements || []).some(i => i.tillage),
   'Planter': d => hasSeeder(d),
   'Planter & Fertilizer Summary': d => hasSeeder(d),
   'Planter Summary': d => hasSeeder(d),
@@ -735,6 +736,7 @@ const TL = Object.assign({ presets: [{ name: 'Seedbed', cm: 8 }, { name: 'Second
 settings.truset = TL;
 let tlEditing = false;
 let tlPending = null;
+let tlStatus = '';   // the last depth change: waiting, confirmed or not
 const tlUnit = () => metric('distance') ? 'cm' : 'in';
 const tlConv = cm => metric('distance') ? cm : cm / 2.54;
 const tlTxt = cm => typeof cm === 'number' ? `${fmt(tlConv(cm), metric('distance') ? 0 : 1)} ${tlUnit()}` : '---';
@@ -745,14 +747,14 @@ async function tlSend(cm, action = 'tillageDepth') {
   const target = commandTarget(data);
   const req = { cm, action, target, vehicle: data.vehicle?.name, id: null };
   tlPending = req;
-  $('tlCommand').textContent = 'Waiting for the implement to report the change.';
+  tlStatus = 'Waiting for the implement to report the change.';
   req.id = await send(action, action === 'tillageLevel' ? tlLevelOf(cm) : cm, 0, null, '', target);
   if (tlPending !== req) return;
-  if (req.id === null) { tlPending = null; $('tlCommand').textContent = 'Change could not be sent.'; return; }
+  if (req.id === null) { tlPending = null; tlStatus = 'Change could not be sent.'; return; }
   setTimeout(() => {
     if (tlPending !== req) return;
     tlPending = null;
-    $('tlCommand').textContent = 'No confirmation from the implement.';
+    tlStatus = 'No confirmation from the implement.';
   }, 3500);
 }
 function renderTillage(d, v, w, r) {
@@ -760,17 +762,16 @@ function renderTillage(d, v, w, r) {
   if (tlPending) {
     const current = commandTarget(d);
     const same = JSON.stringify(current) === JSON.stringify(tlPending.target) && v?.name === tlPending.vehicle;
-    if (!same) { tlPending = null; $('tlCommand').textContent = 'Machine or save changed.'; }
+    if (!same) { tlPending = null; tlStatus = 'Machine or save changed.'; }
     else if (tlPending.id !== null && d.lastCmd >= tlPending.id) {
       const level = { 2: 'shallow', 3: 'normal', 4: 'deep' }[tlLevelOf(tlPending.cm)];
       const readback = tools.some(i => tlPending.action === 'tillageDepth' && Number.isFinite(i.tillage.target)
         ? Math.abs(i.tillage.target - tlPending.cm) < 0.6 : i.tillage.level === level);
-      $('tlCommand').textContent = readback ? 'Change confirmed by the implement.' : 'Implement did not confirm the requested value.';
+      tlStatus = readback ? 'Change confirmed by the implement.' : 'Implement did not confirm the requested value.';
       tlPending = null;
     }
   }
   if (!tools.length) return;
-  const page = document.querySelector('.page.active[data-name="Tillage"]');
   const main = tools[0], t = main.tillage;
   const rt = tools.find(i => i.tillage.depth !== undefined);
   const leveled = tools.filter(i => i.tillage.levels);
@@ -779,78 +780,7 @@ function renderTillage(d, v, w, r) {
   else if (t.level) TL.setpoint = { shallow: 8, normal: 15, deep: 28 }[t.level];
   const working = d.link === 'live' && tools.some(i => i.processing?.includes(true));
   edge('tlLimited', !!(rt && rt.tillage.limited && working), 'Tractor cannot pull this depth. Slow down or raise the set point.', 'warn');
-  if (!page) return;
-
-  $('tlTitle').textContent = `Tillage - ${main.name}`;
-  const ha = v && main.width ? main.width * (v.speed || 0) / 10 : 0;
-  const workArea = d.passReport?.areaM2;
-  const hours = (d.passReport?.timeS || 0) / 3600;
-  const perArea = w.area > 0 && w.fuelUsed > 0 ? U.vol(w.fuelUsed) / U.area(w.area) : null;
-  const depthNow = rt ? rt.tillage.depth : null;
-  setHtml($('tlTiles'), [
-    tile('Ground Speed', v ? fmt(U.speed(v.speed || 0), 1) : '---', U.speedUnit(), { on: working }),
-    tile('Work Rate', working ? fmt(U.areaFromHa(ha), 1) : '---', U.areaUnit() + '/h', { on: working,
-      sub: hours > 0.005 ? 'Avg ' + fmt(U.area(workArea) / hours, 1) : '' }),
-    tile('Swept Area', typeof workArea === 'number' ? fmt(U.area(workArea), 2) : '---', U.areaUnit()),
-    tile('Engine Load', v ? fmt(v.load, 0) : '---', '%', { on: v && v.motorOn, alert: !!(rt && rt.tillage.limited) }),
-    tile('Working Depth', depthNow !== null ? fmt(tlConv(depthNow), metric('distance') ? 0 : 1) : t.level ? TL_LEVEL[t.level] : '---',
-      depthNow !== null ? tlUnit() : '', { on: working, sub: rt ? 'Target ' + tlTxt(rt.tillage.target) : t.subsoil ? 'Subsoiling' : '' }),
-    tile('Fuel Rate', r.fuelPerHour !== null ? fmt(U.vol(r.fuelPerHour), 1) : '---', U.volUnit() + '/h'),
-    tile('Fuel per Area', perArea !== null ? fmt(perArea, 2) : '---', `${U.volUnit()}/${U.areaUnit()}`),
-    tile('Tool Width', main.width ? U.width(main.width) : '---', '', { sub: TL_NAMES[t.type] || t.type }),
-  ].join(''));
-
-  // TruSet set point, presets and levels
-  const sp = TL.setpoint;
-  $('tlSetVal').textContent = tlTxt(sp);
-  const src = rt ? 'DEPTH' : leveled.length ? 'LEVELS' : 'FIXED';
-  $('tlSrc').textContent = src; $('tlSrc').classList.toggle('auto', src !== 'FIXED');
-  const canSet = d.link === 'live' && !tlPending && (!!rt || leveled.some(i => !i.tillage.locked));
-  ['tlMinus', 'tlPlus', 'tlSetpoint'].forEach(id => { $(id).disabled = !canSet; });
-  $('tlPresets').classList.toggle('editing', tlEditing);
-  setHtml($('tlPresets'), TL.presets.map((p, k) =>
-    `<button class="g5btn ${!tlEditing && sp === p.cm ? 'on' : ''}" data-preset="${k}" ${canSet || tlEditing ? '' : 'disabled'}>${esc(p.name)}<small>${tlTxt(p.cm)}</small></button>`).join(''));
-  $('tlEdit').textContent = tlEditing ? 'Done' : 'Edit Presets';
-  const avail = new Set(leveled.flatMap(i => i.tillage.locked ? [] : i.tillage.levels.split(',')));
-  const curLevel = (leveled[0] || main).tillage.level;
-  $('tlLevels').querySelectorAll('button').forEach(b => {
-    const name = { 2: 'shallow', 3: 'normal', 4: 'deep' }[b.dataset.l];
-    b.disabled = d.link !== 'live' || !!tlPending || !avail.has(name) && !(name === 'deep' && avail.has('normal'));
-    b.classList.toggle('on', curLevel === name);
-  });
-  const lockedTool = leveled.find(i => i.tillage.locked);
-  $('tlMsg').textContent = rt ? `Realistic Tillage sets ${tools.filter(i => i.tillage.canSet).length > 1 ? 'each tool' : 'the tool'} to the set point.`
-    + (leveled.length ? ` Level follows: ${TL_LEVEL[{ 2: 'shallow', 3: 'normal', 4: 'deep' }[tlLevelOf(sp || 15)]]}.` : '')
-    : leveled.length ? (lockedTool ? `${lockedTool.name}: level fixed by its shop configuration.` : `Set point picks the level: up to ${tlTxt(10)} shallow, up to ${tlTxt(22)} normal, deeper is deep.`)
-    : 'This tool has no depth control. Install Cultivator Settings or Realistic Tillage.';
-
-  setHtml($('tlTools'), tools.map(i => {
-    const k = i.tillage, lvl = k.level ? TL_LEVEL[k.level] : null;
-    const depth = k.depth !== undefined ? `${tlTxt(k.depth)} / ${tlTxt(k.target)}` : '';
-    return `<div class="tl-tool"><b>${esc(i.name)}</b><span class="lvl ${i.lowered ? 'on' : ''} ${k.limited ? 'warn' : ''}">${i.lowered ? 'IN GROUND' : 'RAISED'}</span>
-      <span style="text-align:left">${esc(TL_NAMES[k.type] || k.type)}${lvl ? ' · ' + lvl : ''}${k.locked ? ' (fixed)' : ''}</span><span>${depth}</span></div>`;
-  }).join(''));
-
-  $('tlHasCs').textContent = tools.some(i => i.tillage.modeSource === 'cultivatorSettings') ? 'Found' : leveled.length ? 'Game modes' : 'Not found';
-  $('tlHasRt').textContent = rt ? 'Found' : 'Not found';
 }
-$('tlMinus').onclick = () => tlSend((TL.setpoint ?? 15) - (metric('distance') ? 1 : 1.27));
-$('tlPlus').onclick = () => tlSend((TL.setpoint ?? 15) + (metric('distance') ? 1 : 1.27));
-$('tlSetpoint').onclick = () => openNumpad(`Depth Set Point (${tlUnit()})`, v => tlSend(metric('distance') ? v : v * 2.54));
-$('tlEdit').onclick = () => { tlEditing = !tlEditing; renderTillage(data, data.vehicle, data.work || {}, { fuelPerHour: null }); };
-$('tlPresets').onclick = e => {
-  const b = e.target.closest('[data-preset]'); if (!b) return;
-  const p = TL.presets[Number(b.dataset.preset)];
-  if (tlEditing) {
-    openNumpad(`${p.name} Depth (${tlUnit()})`, v => { p.cm = Math.max(2, Math.min(38, metric('distance') ? v : v * 2.54)); saveSettings(); });
-    return;
-  }
-  tlSend(p.cm);
-};
-$('tlLevels').onclick = e => {
-  const b = e.target.closest('button'); if (!b || b.disabled) return;
-  tlSend({ 2: 8, 3: 15, 4: 28 }[b.dataset.l], 'tillageLevel');
-};
 
 // ------------------------------------------------------------ Planter page (Realistic Seeder Placement API)
 const SR = {

@@ -203,11 +203,20 @@ svg { display: block; }
 .pm-tank .hv-tank { flex: 1; min-height: 60px; height: auto; width: 64px; }
 .pm-tank .pm-kv { width: 100%; }
 .pm-auto { display: flex; gap: 12px; align-items: stretch; } .pm-auto .ha-toggle { flex: none; } .pm-auto .pm-kv { flex: 1; align-content: center; }
-.pm-inline { height: 36px; padding: 0 8px; font-size: var(--fs-md); font-weight: 700; }
+.g5btn.pm-inline { height: 34px; padding: 0 8px; font-size: var(--fs-md); font-weight: 700; }
 .pm-msg { margin: auto 0 0; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
 .pm-span { height: 38px; } .pm-span button { min-width: 0; padding: 0 10px; font-size: var(--fs-sm); }
 .pm-trends { padding: 0; }
 .pm-unload { display: flex; flex-direction: column; gap: 8px; flex: 1; } .pm-unload .pm-tools { margin-top: auto; justify-content: flex-start; }
+.pm-big-state.warn { color: var(--stop); }
+.pm-m-truset .pm-body, .tl-win { gap: 8px; }
+.pm-m-truset .tl-set, .tl-win .tl-set { margin: 0; }
+.pm-m-truset .tl-set { height: 50px; } .pm-m-truset .tl-step { width: 58px; } .pm-m-truset .tl-presets .g5btn { height: 42px; }
+.pm-m-truset .pm-msg { margin-top: 0; font-size: var(--fs-xs); }
+.pm-m-truset .tl-levels, .tl-win .tl-levels { height: var(--h-sm); }
+.pm-m-truset .tl-levels button, .tl-win .tl-levels button { min-width: 0; font-size: var(--fs-md); }
+.tl-h4 { margin-top: 16px !important; }
+.tl-list { justify-content: flex-start; overflow: auto; }
 .pm-tools .g5btn.on { outline: 3px solid var(--tile-on); outline-offset: -3px; }
 .sd-rows { display: grid; grid-template-columns: 50px 1fr 1fr 1fr; gap: 3px 10px; max-height: 300px; overflow: auto; font-size: var(--fs-md); }
 .sd-rows > span { color: var(--muted); font-weight: 700; } .sd-rows > span:not(:first-child):nth-child(-n+4) { text-align: right; } .sd-rows > b { text-align: right; }

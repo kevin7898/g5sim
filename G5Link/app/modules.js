@@ -1,7 +1,8 @@
 'use strict';
-// Planting run pages built like the G5's: every page is the same 12 x 6 module grid, and a module looks and
-// behaves the same on every page it is on (Deere's planting set: Planter Overview, Planter & Fertilizer Summary,
-// Guidance, Planter Summary, Planter Details). The pages are added to #pages here, before app.js lists the pages.
+// Run pages built like the G5's: every page is the same 12 x 6 module grid, and a module looks and behaves the same
+// on every page it is on. This file has the grid (G5Grid) and the planting modules (Deere's planting set: Planter
+// Overview, Planter & Fertilizer Summary, Guidance, Planter Summary, Planter Details); harvest-modules.js adds the
+// combine set. Pages are added to #pages before app.js lists the pages. Tap a module or tile for its settings.
 // Readings a planter does not report (gauge wheels, row cleaners, closing wheels, vacuum, Fast Start on
 // Realistic Seeder versions without them) show "Not reported" rather than a made-up value.
 (function () {
@@ -19,18 +20,23 @@
   };
   // modules whose body opens a window when tapped (like the G5: tap a module for its settings)
   const OPENS = { location: 'location', guidance: 'guidance', gauge: 'gauge', vacuum: 'vacuum', presets: null, counters: 'counters' };
+  const MODULES = {};
+  const OPEN = {};
   const host = (m, i) => m === 'map' ? '<div class="machine-map pm-map" data-shared-map></div>'
     : m === 'section' ? '<div class="pm-body" id="plSectionHome"><div class="side-body compact" id="plSection"></div></div>'
       : `<div class="pm-body" data-pm="${m}" data-pm-i="${i}"${OPENS[m] ? ` data-pm-open="${OPENS[m]}" role="button" tabindex="0"` : ''}></div>`;
   const before = document.querySelector('.page[data-name="Section Control"]');
-  for (const [name, layout] of Object.entries(PAGES)) {
-    const section = document.createElement('section');
-    section.className = 'page pm-page';
-    section.dataset.name = name;
-    section.innerHTML = `<div class="run-grid">${layout.map(([m, x, y, w, h], i) => `<section class="module pm pm-m-${m}" style="grid-column:${x + 1}/span ${w};grid-row:${y + 1}/span ${h}">
+  function addPages(pages) {
+    for (const [name, layout] of Object.entries(pages)) {
+      const section = document.createElement('section');
+      section.className = 'page pm-page';
+      section.dataset.name = name;
+      section.innerHTML = `<div class="run-grid">${layout.map(([m, x, y, w, h], i) => `<section class="module pm pm-m-${m}" style="grid-column:${x + 1}/span ${w};grid-row:${y + 1}/span ${h}">
       ${TITLES[m] ? `<h2 class="mod-title">${TITLES[m]}</h2>` : ''}${host(m, i)}</section>`).join('')}</div>`;
-    before.before(section);
+      before.before(section);
+    }
   }
+  addPages(PAGES);
 
   let inspected = 0;
   const num = v => typeof v === 'number' && Number.isFinite(v);
@@ -109,7 +115,7 @@
       <div class="pm-rowinfo"><span class="pm-tag hi">High ${hi >= 0 ? name(hi) : '---'}</span><span class="pm-tag sel">${name(inspected)} · ${word}${v !== null ? ` · ${v >= 0 ? '+' : ''}${fmt(v, 1)}%` : ''}${num(r.actual) && r.on ? ` · ${rate(sd, r.actual)}` : ''}</span><span class="pm-tag lo">Low ${lo >= 0 ? name(lo) : '---'}</span></div>`;
   }
 
-  const MODULES = {
+  Object.assign(MODULES, {
     seedstarTiles(d, imp) { return imp && imp.seeder ? `<div class="pm-tiles">${seedTiles(d, imp)}</div>` : stockSeeder(d, imp); },
     seedstar(d, imp) {
       if (!imp || !imp.seeder) return stockSeeder(d, imp);
@@ -160,7 +166,7 @@
         <div class="pm-kv">${kv([['Product', esc(tank.title || tank.type)], ['Tank', `${pct === null ? '---' : fmt(pct, 0) + ' %'} · ${fmt(U.vol(tank.level), 0)} ${U.volUnit()}`],
           ['Application', imp.turnedOn ? (imp.seeder && imp.seeder.fresh ? 'On' : 'Ready') : 'Off']])}</div></div>`;
     },
-  };
+  });
 
   function stockSeeder(d, imp) {
     if (!imp) return none('No planter or drill attached.');
@@ -192,7 +198,7 @@
     edge('plSing', sing !== null && sd.fresh && sing < lim, `Singulation below ${fmt(lim, 0)}%.`, 'warn');
     for (const big of document.querySelectorAll('.pm-big-map')) if (!big.closest('.page.active')) shrinkMap(big);
     const page = document.querySelector('.pm-page.active');
-    if (page || settings.pageName === 'Section Control') renderSection(d, imp);
+    if ((page && page.querySelector('#plSection')) || settings.pageName === 'Section Control') renderSection(d, imp);
     if (!page) return;
     for (const el of page.querySelectorAll('[data-pm]')) setHtml(el, MODULES[el.dataset.pm](d, imp));
   }
@@ -211,7 +217,7 @@
     const host = box.matches('[data-shared-map]') ? box : box.querySelector('[data-shared-map]');
     if (host) { host.classList.remove('full'); host.querySelector('.pm-map-close')?.remove(); }
   }
-  const OPEN = {
+  Object.assign(OPEN, {
     rates: () => window.G5Seeder && G5Seeder.open(),
     gauge: () => window.G5Seeder && G5Seeder.openPart('gauge'),
     cleaners: () => window.G5Seeder && G5Seeder.openPart('cleaners'),
@@ -221,7 +227,9 @@
     location: () => $('appWorkSetup').click(),
     guidance: () => $('setTrackBtn').click(),
     counters: () => showPage('Work Monitor'),
-  };
+  });
+  // the map module of the page on screen, made large (a tile that opens a map layer uses this)
+  function growActiveMap() { const host = document.querySelector('.page.active [data-shared-map]'); if (host && !host.closest('.pm-big-map')) growMap(host); }
   document.addEventListener('keydown', e => {
     const t = e.target.closest && e.target.closest('[data-pm-open]');
     if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); }
@@ -247,4 +255,12 @@
   };
 
   window.G5Planting = { render, pages: Object.keys(PAGES) };
+  // for other machines' module files: add pages, their modules (fn(d) -> html), titles, body taps and tap actions
+  window.G5Grid = {
+    define({ pages, modules, titles, opens, actions }) {
+      Object.assign(MODULES, modules); Object.assign(TITLES, titles); Object.assign(OPENS, opens || {}); Object.assign(OPEN, actions || {});
+      addPages(pages);
+    },
+    kv, none, num, smallTile, growActiveMap,
+  };
 })();

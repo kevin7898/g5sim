@@ -288,6 +288,16 @@ from `FieldPathPrivateIntegration.lua`:
   Spacing open Seed & Alarm Setup (row readings + alarm limits in settings.seedAlarms: population ±%, singulation low,
   spacing CV high). Location opens Work Setup, Guidance opens Set Track, Counters goes to Work Monitor. Tapping the map
   module (not a drag) fills the page with a large map until Close.
+- **Harvest run pages on the module grid** (2026-11-30, app/harvest-modules.js via G5Grid.define in modules.js):
+  Deere's S7 combine set order Harvest Logistics, Harvesting, Work Monitor, Harvest Automation (+ Guidance,
+  Hydraulics, EPG). Harvest Logistics: Grain Level, Carts, Location, full-height map. Harvesting: Harvest counters
+  (8 tiles), map, Harvest Settings (optimum bands), Grain Loss by cause, Grain Level (time to full), Field Totals.
+  Harvest Automation: Speed Automation, Harvest Settings summary, Trends (5/15/30 min), Unloading, This Field. Taps:
+  Yield / Moisture / Grain Loss tiles open the large map on that layer (G5Layers.showLayer); Engine Load, Grain Loss
+  module, Harvest Settings open the Harvest Settings window; Grain Level and Carts open Grain Cart; Target Speed goes
+  to Harvest Automation; Fuel Rate to Machine Monitor; Throughput, Productivity and Field Totals to Work Monitor.
+  The old harvest markup is gone; renderHarvest keeps the alerts and window, renderHarvestAuto the trend sampling.
+  Work Monitor is still the shared tile page (not yet a grid page).
 - **Seeder Settings from the display** (2026-11-30): window (app/seeder.js; Target Rate key, Seeder Settings button on the
   Planter page) for the target rate with five presets per crop (bridge `settings.seedRates`, /api/ops/seed-rates, per
   acre in the seeder's units), depth, downforce and closing. Command `seederSet` (arg "ratePerAcre=36000;depthMm=45")

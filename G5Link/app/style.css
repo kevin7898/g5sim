@@ -192,6 +192,23 @@ svg { display: block; }
 .pm-big-map [data-shared-map], [data-shared-map].pm-big-map { cursor: default; }
 .pm-map-close { position: absolute; top: 56px; right: 10px; z-index: 5; height: var(--h-sm); padding: 0 18px; font-size: var(--fs-md); }
 .sd-kv { margin-bottom: 8px; }
+/* harvest modules */
+.pm-tiles.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pm-head { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 700; color: var(--ink-2); }
+.pm-head:empty { display: none; }
+.pm-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-around; gap: 4px; }
+.pm-rows .hv-row { grid-template-columns: minmax(0, 1.3fr) 52px minmax(0, 1fr); width: 100%; }
+.pm-rows .pm-loss { grid-template-columns: 76px minmax(0, 1fr) 54px; }
+.pm-tank { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 0; }
+.pm-tank .hv-tank { flex: 1; min-height: 60px; height: auto; width: 64px; }
+.pm-tank .pm-kv { width: 100%; }
+.pm-auto { display: flex; gap: 12px; align-items: stretch; } .pm-auto .ha-toggle { flex: none; } .pm-auto .pm-kv { flex: 1; align-content: center; }
+.pm-inline { height: 36px; padding: 0 8px; font-size: var(--fs-md); font-weight: 700; }
+.pm-msg { margin: auto 0 0; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
+.pm-span { height: 38px; } .pm-span button { min-width: 0; padding: 0 10px; font-size: var(--fs-sm); }
+.pm-trends { padding: 0; }
+.pm-unload { display: flex; flex-direction: column; gap: 8px; flex: 1; } .pm-unload .pm-tools { margin-top: auto; justify-content: flex-start; }
+.pm-tools .g5btn.on { outline: 3px solid var(--tile-on); outline-offset: -3px; }
 .sd-rows { display: grid; grid-template-columns: 50px 1fr 1fr 1fr; gap: 3px 10px; max-height: 300px; overflow: auto; font-size: var(--fs-md); }
 .sd-rows > span { color: var(--muted); font-weight: 700; } .sd-rows > span:not(:first-child):nth-child(-n+4) { text-align: right; } .sd-rows > b { text-align: right; }
 .run-values { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 6px 12px; padding: 10px; font-size: var(--fs-sm); }

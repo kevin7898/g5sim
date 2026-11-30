@@ -286,97 +286,8 @@
       </section>
 
       <!-- Run page 5: Harvesting (combine; extra data from the Realistic Harvesting mod) -->
-      <section class="page" data-name="Harvesting">
-        <div class="page-grid main-side" id="hvPage">
-          <div class="module">
-            <div class="mod-title" id="hvTitle">Harvesting</div>
-            <div class="tiles t4 compact" id="hvTiles"></div>
-            <div class="mod-lower split hv-lower">
-              <div class="lower-col">
-                <div class="lower-head"><span>Harvest Settings</span><span class="hv-mode" id="hvMode">---</span></div>
-                <div class="hv-settings" id="hvSettings"></div>
-              </div>
-              <div class="lower-col">
-                <div class="lower-head"><span>Grain Loss</span><span class="hv-rank" id="hvRank">-</span></div>
-                <div class="hv-loss" id="hvLoss"></div>
-              </div>
-            </div>
-          </div>
-          <div class="side">
-            <div class="module side-mod">
-              <div class="mod-title">Grain Level</div>
-              <div class="side-body center">
-                <div class="hv-tank"><i id="hvTankBar"></i><b id="hvTankPct">--%</b></div>
-                <div class="hv-tank-sub" id="hvTankVol">---</div>
-              </div>
-            </div>
-            <div class="module side-mod grow">
-              <div class="mod-title">Field Totals</div>
-              <div class="side-body">
-                <div class="kv"><span>Area Harvested</span><b id="hvTripArea">--</b></div>
-                <div class="kv"><span>Harvested</span><b id="hvTripMass">--</b></div>
-                <div class="kv"><span>Lost</span><b id="hvTripLost">--</b></div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="empty-page" id="hvEmpty" hidden><div class="module"><div class="mod-title">Harvesting</div><p>Enter a combine to see harvest data.</p></div></div>
-      </section>
+      <!-- Harvest run pages (Harvest Logistics, Harvesting, Harvest Automation) are built by harvest-modules.js -->
 
-      <!-- Run page: Harvest Automation (combines; speed automation runs in the mod, targets from Realistic Harvesting) -->
-      <section class="page" data-name="Harvest Automation">
-        <div class="page-grid main-side" id="haPage">
-          <div class="module">
-            <div class="mod-title" id="haTitle">Harvest Automation</div>
-            <div class="ha-top">
-              <div class="ha-card">
-                <div class="lower-head"><span>Speed Automation</span><span class="ha-state" id="haState">OFF</span></div>
-                <div class="ha-row">
-                  <button class="g5btn ha-toggle" data-cmd="harvestAuto" data-value="-1" id="haToggle"><svg><use href="#i-autospeed"/></svg><span>Off</span></button>
-                  <div class="ha-kv"><small>Target</small><b id="haTarget">---</b></div>
-                  <div class="ha-kv"><small>Ground Speed</small><b id="haSpeed">---</b></div>
-                  <div class="ha-kv"><small>Max Speed</small><button class="g5btn" id="haMax">---</button></div>
-                </div>
-                <p class="ha-msg" id="haMsg">---</p>
-              </div>
-              <div class="ha-card">
-                <div class="lower-head"><span>Harvest Settings</span><span class="hv-mode" id="haMode">---</span></div>
-                <div class="ha-row">
-                  <div class="ha-kv"><small>Settings Efficiency</small><b id="haEff">---</b></div>
-                  <div class="ha-kv"><small>Engine Load</small><b id="haLoad">---</b></div>
-                  <div class="ha-kv"><small>Loss Rank</small><b id="haRank">-</b></div>
-                </div>
-                <p class="ha-msg" id="haModeMsg">---</p>
-              </div>
-            </div>
-            <div class="ha-trends-head"><span>Trends</span><div class="seg" id="haSpan"><button data-v="5">5 min</button><button data-v="15" class="on">15 min</button><button data-v="30">30 min</button></div></div>
-            <div class="ha-trends" id="haTrends"></div>
-          </div>
-          <div class="side">
-            <div class="module side-mod grow">
-              <div class="mod-title">Unloading</div>
-              <div class="side-body center">
-                <div class="hv-tank ha-tank"><i id="haTankBar"></i><b id="haTankPct">--%</b></div>
-                <div class="hv-tank-sub" id="haFull">---</div>
-                <button class="g5btn ha-auger" data-cmd="pipeToggle" id="haAuger"><svg><use href="#i-auger"/></svg><span>Auger</span></button>
-                <button class="g5btn ha-cart" id="haCart" hidden><svg><use href="#i-graincart"/></svg><span>Call Cart</span></button>
-                <div class="ha-cart-txt" id="haCartTxt" hidden></div>
-              </div>
-            </div>
-            <div class="module side-mod">
-              <div class="mod-title">This Field</div>
-              <div class="side-body compact">
-                <div class="kv"><span>Throughput Avg</span><b id="haAvgTph">---</b></div>
-                <div class="kv"><span>Loss Avg</span><b id="haAvgLoss">---</b></div>
-                <div class="kv"><span>Time Automated</span><b id="haAutoPct">---</b></div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="empty-page" id="haEmpty" hidden><div class="module"><div class="mod-title">Harvest Automation</div><p>Enter a combine to use harvest automation.</p></div></div>
-      </section>
-
-      <!-- Run page: Tillage (TruSet-style depth control; levels via Cultivator Settings or WorkMode, depth via Realistic Tillage) -->
       <section class="page" data-name="Tillage">
         <div class="page-grid machine-split" id="tlPage">
           <div class="module">
@@ -424,16 +335,6 @@
             <div class="machine-readings" id="sectionRunDetail" aria-live="polite"></div>
           </div></div>
           <div class="machine-map full" data-shared-map></div>
-        </div>
-      </section>
-
-      <section class="page" data-name="Harvest Logistics">
-        <div class="page-grid machine-split map-first">
-          <div class="machine-map full" data-shared-map></div>
-          <div class="module"><div class="mod-title">Harvest Logistics</div><div class="machine-panel">
-            <div class="machine-readings" id="harvestLogisticsReadings"></div>
-            <button class="g5btn" id="logisticsCart">Grain Cart Controls</button>
-          </div></div>
         </div>
       </section>
 
@@ -780,6 +681,7 @@
 <script src="shared.js"></script>
 <script src="run-page-model.js"></script>
 <script src="modules.js"></script>
+<script src="harvest-modules.js"></script>
 <script src="app.js"></script>
 <script src="layers.js"></script>
 <script src="boundary.js"></script>

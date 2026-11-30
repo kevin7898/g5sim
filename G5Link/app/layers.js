@@ -487,8 +487,13 @@
   $('mapLayers').onclick = openSelect;
   $('mapCrop').onclick = openSelect;
 
+  // show one layer (a run-page tile that opens its map layer, e.g. Yield)
+  function showLayer(id) {
+    if (!LAYERS.some(L => L.id === id)) return;
+    M.layer = id; save(); S.range = null; renderLegend();
+  }
   window.G5Layers = {
-    onTelemetry, colorOf, layer, renderLegend,
+    onTelemetry, showLayer, colorOf, layer, renderLegend,
     frames: () => S.frames, overlap: () => S.overlap, version: () => S.version, coverageRuns, tileImages, smoothQuads, overlapShapes, TILE, CELL,
     COVER, OVER,
   };

@@ -61,19 +61,6 @@
     setHtml(info, pairs([[`${name} ${selectedLane + 1}`, stateName(bit, row)], ['Target', seedRate(row?.target)], ['Actual', seedRate(row?.actual)], ['Deviation', delta]]));
   }
 
-  function renderLogistics(d) {
-    const c = d.combine;
-    const gc = d.grainCart;
-    const tool = (d.implements || []).find(i => i.operation === 'harvest' || i.geometry?.length);
-    const pipe = d.controls?.pipe;
-    $('logisticsCart').disabled = !gc;
-    const pipeState = d.link === 'live' && pipe?.unloading === true ? 'Unloading'
-      : pipe?.state == null ? '—' : pipe.state !== pipe.target ? 'Moving' : pipe.state > 1 ? 'Extended' : 'Retracted';
-    setHtml($('harvestLogisticsReadings'), pairs([['Header', tool?.name], ['Pipe', pipeState],
-      ['Tank', c?.tankCap ? `${pct(c.tank / c.tankCap * 100)} · ${HU.tank(c.tank)}` : '—'], ['Crop', c?.cropTitle || c?.crop],
-      ['Grain cart', gc?.name || 'Unavailable'], ['Field harvested', unitsArea(job.totals?.workedHa)]]));
-  }
-
   function renderBoom(d, tool, index) {
     const sprayer = tool?.sprayer;
     const boom = sprayer?.boom;
@@ -148,10 +135,9 @@
 
   function render(d) {
     const page = settings.pageName;
-    if (['Tillage', 'Harvest Logistics', 'Spraying'].includes(page)) syncJob(d);
+    if (['Tillage', 'Spraying'].includes(page)) syncJob(d);
     if (page === 'Tillage') renderTillage(d);
     if (page === 'Section Control') renderLanes(d, true);
-    if (page === 'Harvest Logistics') renderLogistics(d);
     if (page === 'Spraying' || page === 'Boom & Sections') renderSpray(d, page === 'Boom & Sections');
   }
 
@@ -159,7 +145,6 @@
     const hit = e.target.closest('[data-run-lane]');
     if (hit) { selectedLane = Number(hit.dataset.runLane); renderLanes(data, true); $('sectionRunLanes').querySelector(`[data-run-lane="${selectedLane}"]`)?.focus(); }
   };
-  $('logisticsCart').onclick = () => window.G5GrainCart?.open();
   $('spraySectionPage').onclick = () => showPage('Boom & Sections');
   $('sprayRates').onclick = () => window.G5Rate?.open();
   $('boomStrip').onclick = async event => {

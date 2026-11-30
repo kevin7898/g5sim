@@ -652,80 +652,15 @@ document.addEventListener('click', e => {
 $('hsOpt').onclick = () => send('harvestOptimum', 0, 0, $('hsOpt'));
 $('hsAuto').onclick = () => send('harvestAutoSet', 0, 0, $('hsAuto'));
 
+// The Harvesting run page itself is built from modules (harvest-modules.js); this keeps the alerts and the window.
 function renderHarvest(d, v) {
   const c = d.state === 'vehicle' ? d.combine : null, rh = c ? d.rh : null;
-  $('hvPage').hidden = !c; $('hvEmpty').hidden = !!c;
   const tankPct = c && c.tankCap ? c.tank / c.tankCap * 100 : null;
   edge('tankFull', tankPct !== null && tankPct >= 99.5, 'Grain tank full.', 'warn');
   edge('rhMoist', !!(rh && rh.moistureHigh && rh.harvesting), 'Crop moisture above limit. Grain loss increases.', 'info');
   edge('rhLoss', !!(rh && rh.loss > 3), 'High grain loss. Check speed and harvest settings.', 'warn');
-  if (!c) return;
-
-  const crop = (rh && rh.crop && rh.crop !== '--') ? rh.crop : c.crop;
-  const cropTitle = c.cropTitle || (crop ? crop[0] + crop.slice(1).toLowerCase() : '');
-  $('hvTitle').textContent = `${c.name || 'Combine'}${cropTitle ? ' - ' + cropTitle : ''}`;
-  const on = !!(rh && rh.harvesting);
-  const val = (x, f, dg) => rh && typeof x === 'number' ? fmt(f(x), dg) : '---';
-  const loadOver = rh && rh.load > (rh.targetLoad || 100);
-  setHtml($('hvTiles'), [
-    tile('Yield', val(rh && rh.yield, x => HU.yield(x, crop), metric('grain') ? 2 : 1), HU.yieldUnit(), { on }),
-    tile('Moisture', val(rh && rh.moisture, x => x, 1), '%', { on, alert: !!(rh && rh.moistureHigh),
-      sub: rh && rh.moistureLimit ? 'Limit ' + fmt(rh.moistureLimit, 1) + ' %' : '' }),
-    tile('Throughput', val(rh && rh.tph, x => HU.flow(x, crop), 0), HU.flowUnit(), { on }),
-    tile('Productivity', val(rh && rh.haph, x => U.areaFromHa(x), 1), U.areaUnit() + '/h', { on,
-      sub: rh && rh.avgHaph ? 'Avg ' + fmt(U.areaFromHa(rh.avgHaph), 1) : '' }),
-    tile('Grain Loss', val(rh && rh.loss, x => x, 1), '%', { on, alert: !!(rh && rh.loss > 3) }),
-    tile('Engine Load', rh ? fmt(rh.load, 0) : v ? fmt(v.load, 0) : '---', '%', { on: v && v.motorOn, alert: loadOver,
-      sub: rh && rh.targetLoad ? 'Target ' + fmt(rh.targetLoad, 0) + ' %' : '' }),
-    tile('Target Speed', val(rh && rh.recSpeed, x => U.speed(x), 1), U.speedUnit(), { on,
-      sub: v ? 'Now ' + fmt(U.speed(v.speed || 0), 1) : '' }),
-    tile('Fuel Rate', rh && rh.lph ? fmt(U.vol(rh.lph), 1) : '---', U.volUnit() + '/h'),
-  ].join(''));
-
-  // Harvest Settings: G5-style boxed values on a 0-100 % scale with RH's optimum band
-  const mode = rh ? (rh.mode || 'MANUAL') : '---';
-  $('hvMode').textContent = mode === 'AUTO' ? 'AUTO' : mode === 'MANUAL' ? 'MANUAL' : '---';
-  $('hvMode').classList.toggle('auto', mode === 'AUTO');
-  const sets = (rh && rh.settings || []).slice().sort((a, b) => {
-    const ia = SETTING_ORDER.indexOf(a.name), ib = SETTING_ORDER.indexOf(b.name);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
-  setHtml($('hvSettings'), !rh
-    ? '<p class="hv-note">Realistic Harvesting not detected.<br>Settings and losses need that mod.</p>'
-    : !sets.length ? '<p class="hv-note">No settings reported.</p>'
-    : sets.map(s => {
-      const has = typeof s.opt === 'number', tol = s.tol || 5;
-      const off = has && Math.abs(s.value - s.opt) > tol;
-      const pos = x => Math.max(0, Math.min(100, x)).toFixed(1) + '%';
-      return `<button class="hv-row hv-tap" data-hs-open="${esc(s.name)}" aria-label="Adjust ${esc(SETTING_LABEL[s.name] || s.name)}"><span>${esc(SETTING_LABEL[s.name] || s.name)}</span>
-        <b class="hv-val ${off ? 'off' : ''}">${hsNum(s, hsValue(s))}</b>
-        <div class="hv-scale">${has ? `<i class="band" style="left:${pos(s.opt - tol)};width:${(2 * tol).toFixed(1)}%"></i><i class="opt" style="left:${pos(s.opt)}"></i>` : ''}
-        <i class="cur" style="left:${pos(hsValue(s))}"></i></div></button>`;
-    }).join(''));
   hsRh = rh;
   if (!$('hsWin').hidden) renderHsWin();
-
-  // Grain loss breakdown (RH computes each cause separately)
-  const rank = rh && rh.rank ? String(rh.rank) : '-';
-  $('hvRank').textContent = rank; $('hvRank').className = 'hv-rank ' + rank;
-  const causes = rh ? [['Total', rh.loss], ['Overload', rh.lossOverload], ['Moisture', rh.lossMoisture],
-    ['Settings', rh.lossSettings], ['Slope', rh.lossSlope], ['Wear', rh.lossWear]] : [];
-  setHtml($('hvLoss'), !rh ? '<p class="hv-note">---</p>' : causes.map(([k, x]) => {
-    const n = typeof x === 'number' ? x : null;
-    return `<div class="hv-row"><span>${k}</span><div class="hv-bar"><i class="${n > 3 ? 'hi' : ''}" style="width:${n === null ? 0 : Math.min(100, n / 10 * 100).toFixed(0)}%"></i></div>
-      <b class="hv-val">${n === null ? '---' : fmt(n, 1) + '%'}</b></div>`;
-  }).join(''));
-
-  // Grain tank and field totals
-  $('hvTankBar').style.height = (tankPct ?? 0).toFixed(0) + '%';
-  $('hvTankBar').classList.toggle('full', tankPct !== null && tankPct >= 95);
-  $('hvTankPct').textContent = tankPct === null ? '--%' : fmt(tankPct, 0) + '%';
-  $('hvTankVol').textContent = c.tank !== undefined ? HU.tank(c.tank) : '---';
-  const trip = rh && rh.trip;
-  $('hvTripArea').textContent = trip && trip.areaHa !== undefined ? fmt(U.areaFromHa(trip.areaHa), 2) + ' ' + U.areaUnit() : '---';
-  $('hvTripMass').textContent = trip && trip.massKg !== undefined ? HU.mass(trip.massKg, crop) : '---';
-  const lostKg = trip && trip.lostLiters !== undefined && trip.liters ? trip.lostLiters * (trip.massKg / trip.liters) : null;
-  $('hvTripLost').textContent = lostKg !== null ? HU.mass(lostKg, crop) : '---';
 }
 
 // ------------------------------------------------------------ Harvest Automation page
@@ -783,71 +718,10 @@ function haChart(title, now, unit, pts, key, refKey, conv) {
     <text class="axis" x="4" y="12">${fmt(hi, hi < 10 ? 1 : 0)}</text></svg></div>`;
 }
 const haDur = min => min < 60 ? `${Math.max(1, Math.round(min))} min` : `${Math.floor(min / 60)} h ${Math.round(min % 60)} min`;
+// The Harvest Automation run page is built from modules (harvest-modules.js); this samples the trends.
 function renderHarvestAuto(d, v) {
-  const c = d.state === 'vehicle' ? d.combine : null, rh = c ? d.rh : null, a = d.harvestAuto || { on: false, state: 'off' };
-  $('haPage').hidden = !c; $('haEmpty').hidden = !!c;
-  if (!c) return;
-  haSample(d, v);
-  if (!document.querySelector('.page.active[data-name="Harvest Automation"]')) return;
-  const crop = (rh && rh.crop && rh.crop !== '--') ? rh.crop : c.crop;
-  $('haTitle').textContent = `Harvest Automation - ${c.name || 'Combine'}`;
-  const active = a.on && a.state === 'active';
-  const limited = active && a.limited === true;
-  $('haState').textContent = !a.on ? 'OFF' : limited ? 'LIMITED' : active ? 'ACTIVE' : 'STANDBY';
-  $('haState').className = 'ha-state ' + (!a.on ? '' : active ? 'on' : 'stby');
-  $('haToggle').classList.toggle('on', !!a.on);
-  $('haToggle').lastChild.textContent = a.on ? 'On' : 'Off';
-  const tgt = a.on && a.target !== undefined ? a.target : rh && rh.recSpeed;
-  $('haTarget').textContent = typeof tgt === 'number' ? `${fmt(U.speed(tgt), 1)} ${U.speedUnit()}` : '---';
-  $('haSpeed').textContent = v ? `${fmt(U.speed(v.speed || 0), 1)} ${U.speedUnit()}` : '---';
-  $('haMax').textContent = a.max !== undefined ? `${fmt(U.speed(a.max), 1)} ${U.speedUnit()}` : '---';
-  $('haMsg').textContent = limited ? 'Speed capped at the configured maximum.' : (HA_MSG[a.on ? a.state : 'off'] || HA_MSG.standby)(a.source);
-  const mode = rh ? (rh.mode || 'MANUAL') : null;
-  $('haMode').textContent = mode || '---';
-  $('haMode').classList.toggle('auto', mode === 'AUTO');
-  $('haEff').textContent = rh && typeof rh.efficiency === 'number' ? fmt(rh.efficiency * 100, 0) + ' %' : '---';
-  $('haLoad').textContent = rh && typeof rh.load === 'number' ? `${fmt(rh.load, 0)} / ${fmt(rh.targetLoad || 100, 0)} %` : v ? fmt(v.load, 0) + ' %' : '---';
-  $('haRank').textContent = rh && rh.rank ? rh.rank : '-';
-  $('haModeMsg').textContent = !rh ? 'Realistic Harvesting not detected. Automation holds a 95 % engine load.'
-    : mode === 'AUTO' ? 'Realistic Harvesting adjusts the threshing settings.' : 'Settings are manual. Set them in Realistic Harvesting.';
-
-  const pts = HA.hist.filter(p => p.t >= Date.now() - HA.span * 60000);
-  const last = pts[pts.length - 1] || {};
-  const n = (x, f, dg) => typeof x === 'number' ? fmt(f(x), dg) : '---';
-  setHtml($('haTrends'), [
-    haChart('Ground Speed', n(last.speed, U.speed, 1), U.speedUnit(), pts, 'speed', 'target', U.speed),
-    haChart('Engine Load', n(last.load, x => x, 0), '%', pts, 'load', 'targetLoad', x => x),
-    haChart('Throughput', n(last.tph, x => HU.flow(x, crop), 0), HU.flowUnit(), pts, 'tph', null, x => HU.flow(x, crop)),
-    haChart('Grain Loss', n(last.loss, x => x, 1), '%', pts, 'loss', null, x => x),
-  ].join(''));
-
-  const tankPct = c.tankCap ? c.tank / c.tankCap * 100 : null;
-  $('haTankBar').style.height = (tankPct ?? 0).toFixed(0) + '%';
-  $('haTankBar').classList.toggle('full', tankPct !== null && tankPct >= 95);
-  $('haTankPct').textContent = tankPct === null ? '--%' : fmt(tankPct, 0) + '%';
-  const trip = rh && rh.trip, kgPerL = trip && trip.liters ? trip.massKg / trip.liters : 0.78;
-  const lph = rh && rh.tph > 0 ? rh.tph * 1000 / kgPerL : 0;              // tank litres per hour
-  const pipe = d.controls && d.controls.pipe;
-  $('haFull').textContent = d.link === 'live' && pipe?.unloading === true ? 'Unloading' : tankPct >= 99.5 ? 'Tank full'
-    : lph > 0 && c.tankCap ? `Full in ${haDur((c.tankCap - c.tank) / lph * 60)}` : HU.tank(c.tank || 0);
-  $('haAuger').hidden = !pipe;
-  $('haAuger').classList.toggle('on', !!(pipe && pipe.open));
-  $('haAuger').lastChild.textContent = pipe && pipe.open ? 'Auger Out' : 'Auger In';
-  const gcart = d.grainCart;
-  $('haCart').hidden = !(gcart && gcart.name);
-  $('haCartTxt').hidden = !(gcart && gcart.name);
-  if (gcart && gcart.name && window.G5GrainCart) $('haCartTxt').textContent = `${gcart.name}: ${G5GrainCart.stateText(gcart)}`;
-  $('haAvgTph').textContent = HA.n ? `${fmt(HU.flow(HA.tphSum / HA.n, crop), 0)} ${HU.flowUnit()}` : '---';
-  $('haAvgLoss').textContent = HA.n ? fmt(HA.lossSum / HA.n, 1) + ' %' : '---';
-  $('haAutoPct').textContent = HA.harvestMs > 0 ? fmt(HA.autoMs / HA.harvestMs * 100, 0) + ' %' : '---';
+  if (d.state === 'vehicle' && d.combine) haSample(d, v);
 }
-$('haCart').onclick = () => window.G5GrainCart && G5GrainCart.call($('haCart'));
-$('haMax').onclick = () => openNumpad(`Max Automation Speed (${U.speedUnit()})`, v => send('harvestAutoMax', metric('speed') ? v : v / 0.621371));
-$('haSpan').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  HA.span = Number(b.dataset.v);
-  $('haSpan').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-};
 
 // ------------------------------------------------------------ Tillage page (TruSet-style depth)
 // One depth set point for the hitch. Realistic Tillage tools take it in cm; cultivators with Cultivator

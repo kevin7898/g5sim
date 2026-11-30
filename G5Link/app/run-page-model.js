@@ -16,7 +16,8 @@
     tillage: { name: 'Tillage', pages: ['Guidance', 'Tillage', 'Work Monitor', 'Implement Details', 'Tractor', 'Hydraulics', 'EPG'] },
     // Deere's planting set (Planter Overview, Planter & Fertilizer Summary, Guidance, Planter Summary, Planter Details)
     seeder: { name: 'Planting & Drilling', pages: ['Planter', 'Planter & Fertilizer Summary', 'Guidance', 'Planter Summary', 'Planter Details', 'Section Control', 'Hydraulics', 'EPG'] },
-    combine: { name: 'Harvest', pages: ['Harvesting', 'Work Monitor', 'Harvest Automation', 'Harvest Logistics', 'Guidance', 'Hydraulics', 'EPG'] },
+    // Deere's combine set (Harvest Logistics, Harvesting, Work Monitor, Harvest Automation)
+    combine: { name: 'Harvest', pages: ['Harvest Logistics', 'Harvesting', 'Work Monitor', 'Harvest Automation', 'Guidance', 'Hydraulics', 'EPG'] },
     sprayer: { name: 'Spraying', pages: ['Guidance', 'Spraying', 'Boom & Sections', 'Work Monitor', 'Implement Details', 'Hydraulics', 'EPG'] },
   };
   const defaults = value => value && typeof value === 'object' ? value : {};

@@ -183,6 +183,17 @@ svg { display: block; }
   font-size: var(--fs-md); font-weight: 800; color: var(--ink); }
 .pm-presets span small { font-size: var(--fs-xs); color: var(--muted); }
 .pm-presets span.on { background: var(--yellow); border-color: #8a7400; }
+/* tap a tile or module for its settings */
+[data-pm-open] { cursor: pointer; }
+.pm-tile[data-pm-open]:active, .pm-body[data-pm-open]:active { background: var(--yellow); }
+.pm [data-shared-map] { cursor: zoom-in; }
+/* large map: the map module fills the page until Close */
+.pm-big-map { position: absolute !important; inset: 4px 8px 6px; z-index: 30; }
+.pm-big-map [data-shared-map], [data-shared-map].pm-big-map { cursor: default; }
+.pm-map-close { position: absolute; top: 56px; right: 10px; z-index: 5; height: var(--h-sm); padding: 0 18px; font-size: var(--fs-md); }
+.sd-kv { margin-bottom: 8px; }
+.sd-rows { display: grid; grid-template-columns: 50px 1fr 1fr 1fr; gap: 3px 10px; max-height: 300px; overflow: auto; font-size: var(--fs-md); }
+.sd-rows > span { color: var(--muted); font-weight: 700; } .sd-rows > span:not(:first-child):nth-child(-n+4) { text-align: right; } .sd-rows > b { text-align: right; }
 .run-values { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 6px 12px; padding: 10px; font-size: var(--fs-sm); }
 .run-values span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-values b { text-align: right; }

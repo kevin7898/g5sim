@@ -4,7 +4,8 @@
 // Realistic Seeder checks the range and whether the setting can change from the cab while working, and its answer
 // comes back as data.seederCmd. Presets are kept by the bridge so every screen shares them.
 (function () {
-  const W = { rates: {}, loaded: false, pending: new Map(), lastN: undefined, waiting: false };
+  const W = { rates: {}, loaded: false, pending: new Map(), lastN: undefined, waiting: false, part: null };
+  const PARTS = { gauge: 'Gauge Wheels', cleaners: 'Row Cleaners', closers: 'Closing Wheels', vacuum: 'Vacuum', seed: 'Seed & Alarm Setup' };
   const seederImpl = d => (d && d.implements || []).find(i => i.seeder) || null;
 
   // The seeder reports per acre: seeds on planters, lb on drills. Seeds show in thousands, as the G5 does (36.0 ksds/ac).
@@ -74,6 +75,13 @@
         <button class="sd-val" data-type="${key}" ${off ? 'disabled' : ''}>${text}<small>${esc(u)}</small></button>
         <button class="g5btn sd-step" data-step="${key}" data-dir="1" ${off ? 'disabled' : ''} aria-label="Raise ${label}">+</button>${extra}</div>`;
     };
+    if (W.part) {
+      $('seedTitle').textContent = `${PARTS[W.part]} - ${imp.name || 'Planter'}`;
+      return setHtml($('seedBody'), renderPart(d, imp, sd, key => {
+        const s = SETTINGS.find(x => x.key === key), v = valueOf(sd, s.key, s.field);
+        return typeof v === 'number' ? stepper(s.key, s.label, v, s.show(v), s.unit(), sd[s.acc] || 'cab') : '';
+      }));
+    }
     setHtml($('seedBody'), `
       <div class="sd-grid">
         <div class="sd-col"><h4>Target Rate <small>${esc(unit(sd))}</small></h4>
@@ -86,8 +94,66 @@
       </div>`);
   }
 
+  const kg = v => metric('rate') ? `${fmt(v, 0)} kg` : `${fmt(v * 2.20462, 0)} lb`;
+  const vac = v => metric('pressure') ? `${fmt(v, 2)} kPa` : `${fmt(v * 4.01463, 1)} inH2O`;
+  const num = v => typeof v === 'number' && Number.isFinite(v);
+  const kv = rows => `<div class="pm-kv sd-kv">${rows.map(([k, v]) => `<span>${esc(k)}</span><b>${v}</b>`).join('')}</div>`;
+  const NR = '<p class="note">Not reported by this Realistic Seeder version.</p>';
+  const stageRows = part => (part.stages || []).map((s, i) => [`Stage ${s.name || i + 1}`, `${num(s.v) ? fmt(s.v, 0) : '---'} / ${num(s.t) ? fmt(s.t, 0) : '---'} ${part.unit === 'kPa' ? 'kPa' : '%'}`]);
+  const ALARMS = [
+    { key: 'popPct', label: 'Population ±', unit: '%', step: 1, min: 1, max: 50, show: v => fmt(v, 0) },
+    { key: 'singLow', label: 'Singulation low', unit: '%', step: 1, min: 50, max: 100, show: v => fmt(v, 0) },
+    { key: 'spacingCv', label: 'Seed spacing CV high', unit: '', step: 0.01, min: 0.05, max: 1, show: v => fmt(v, 2) },
+  ];
+  function renderPart(d, imp, sd, setting) {
+    const p = sd.planter || {};
+    if (W.part === 'gauge') {
+      const g = p.gauge;
+      return `<div class="sd-grid"><div class="sd-col"><h4>Readings</h4>${g ? kv([['Margin', num(g.margin) ? kg(g.margin) : '---'], ['Target margin', num(g.target) ? kg(g.target) : '---'],
+        ['Ground contact', num(g.contact) ? fmt(g.contact, 1) + ' %' : '---'], ['Gauge-wheel load', num(g.load) ? kg(g.load) : '---'], ['Mode', esc(g.mode ? g.mode[0].toUpperCase() + g.mode.slice(1) : '---')]]) : NR}</div>
+        <div class="sd-col"><h4>Downforce</h4>${setting('pressurePercent') || '<p class="note">Downforce is not adjustable on this planter.</p>'}
+        <p class="note">More downforce keeps the gauge wheels on the ground (contact) but packs the sidewall; aim for a small margin.</p></div></div>`;
+    }
+    if (W.part === 'closers') {
+      return `<div class="sd-grid"><div class="sd-col"><h4>Stages <small>value / target</small></h4>${p.closers ? kv(stageRows(p.closers)) : NR}</div>
+        <div class="sd-col"><h4>Closing</h4>${setting('closingPercent') || '<p class="note">Closing pressure is not adjustable on this planter.</p>'}</div></div>`;
+    }
+    if (W.part === 'cleaners') {
+      return `<div class="sd-grid"><div class="sd-col"><h4>Stages <small>value / target</small></h4>${p.cleaners ? kv(stageRows(p.cleaners)) : NR}</div>
+        <div class="sd-col"><h4>Settings</h4><p class="note">Row cleaner settings are not adjustable through Realistic Seeder yet.</p></div></div>`;
+    }
+    if (W.part === 'vacuum') {
+      const v = p.vacuum;
+      return `<div class="sd-grid"><div class="sd-col"><h4>Readings</h4>${v ? kv([...(v.readings || []).map((r, i) => [`Fan ${i + 1}`, num(r) ? vac(r) : '---']), ['Target', num(v.target) ? vac(v.target) : '---']]) : NR}</div>
+        <div class="sd-col"><h4>Settings</h4><p class="note">Vacuum is set on the planter; Realistic Seeder does not take a vacuum target yet.</p></div></div>`;
+    }
+    // Seed & Alarm Setup: row readings and the alarm limits
+    const al = window.G5SeedAlarms ? G5SeedAlarms() : {};
+    const rows = (sd.rows || []).map(r => `<span>${fmt(r.r, 0)}</span><b>${r.on ? rateText(sd, r.actual) : 'off'}</b><b>${num(r.skips) ? fmt(r.skips, 1) : '---'}</b><b>${num(r.doubles) ? fmt(r.doubles, 1) : '---'}</b>`).join('');
+    const alarm = a => `<div class="sd-row"><span>${a.label}</span>
+      <button class="g5btn sd-step" data-alarm="${a.key}" data-dir="-1" aria-label="Lower ${a.label}">−</button>
+      <button class="sd-val" data-alarm-type="${a.key}">${a.show(al[a.key])}<small>${a.unit}</small></button>
+      <button class="g5btn sd-step" data-alarm="${a.key}" data-dir="1" aria-label="Raise ${a.label}">+</button></div>`;
+    return `<div class="sd-grid"><div class="sd-col"><h4>Rows <small>${esc(unit(sd))} · skips % · multiples %</small></h4>
+        ${rows ? `<div class="sd-rows"><span>Row</span><span>Rate</span><span>Skips</span><span>Mult</span>${rows}</div>` : '<p class="note">Row readings need a seed monitor and row drives.</p>'}</div>
+      <div class="sd-col"><h4>Alarms</h4>${ALARMS.map(alarm).join('')}<p class="note">An alarm shows on the tile and in the window shade while planting.</p></div></div>`;
+  }
+  function setAlarm(key, v) {
+    const a = ALARMS.find(x => x.key === key);
+    settings.seedAlarms = Object.assign({}, settings.seedAlarms, { [key]: +Math.max(a.min, Math.min(a.max, v)).toFixed(2) });
+    saveSettings();
+    render();
+  }
+  function openPart(part) {
+    if (!seederImpl(data)) return shade('No Realistic Seeder planter or drill attached.', 'info', 3500);
+    W.part = part;
+    openWin('seedWin');
+    render();
+  }
+
   function open() {
     if (!seederImpl(data)) return shade('Seeder Settings: no Realistic Seeder planter or drill attached.', 'info', 3500);
+    W.part = null;
     openWin('seedWin');
     render();
     if (!W.loaded) loadRates();
@@ -98,6 +164,10 @@
     if (!sd) return;
     const crop = sd.crop || '';
     const presets = (W.rates[crop] || [null, null, null, null, null]).slice();
+    const al = e.target.closest('[data-alarm]');
+    if (al) { const a = ALARMS.find(x => x.key === al.dataset.alarm); return setAlarm(a.key, G5SeedAlarms()[a.key] + Number(al.dataset.dir) * a.step); }
+    const alt = e.target.closest('[data-alarm-type]');
+    if (alt) { const a = ALARMS.find(x => x.key === alt.dataset.alarmType); return openNumpad(`${a.label}${a.unit ? ' (' + a.unit + ')' : ''}`, x => setAlarm(a.key, x)); }
     const use = e.target.closest('[data-preset]');
     if (use) { const v = presets[Number(use.dataset.preset)]; if (typeof v === 'number') apply({ ratePerAcre: v }); return; }
     const edit = e.target.closest('[data-edit]');
@@ -134,7 +204,7 @@
   };
 
   window.G5Seeder = {
-    open,
+    open, openPart,
     onTelemetry(d) {
       const c = d && d.seederCmd;
       if (c && c.n !== W.lastN) {

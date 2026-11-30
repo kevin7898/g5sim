@@ -283,6 +283,11 @@ from `FieldPathPrivateIntegration.lua`:
   module and machine-pages.js still moves it to the Section Control page. Hardware readings come from the optional
   Realistic Seeder `snapshot.planter` table (research/realistic-seeder-planter-contract.md, telemetry
   `seeder.planter`); missing parts show "Not reported". The demo planter reports all of them.
+  Tap targets, as on the G5: Population opens Target Rates; Gauge Wheels (with Downforce), Row Cleaners, Closing Wheels
+  (with Closing) and Vacuum open their part of the Seeder Settings window (G5Seeder.openPart); Singulation and Seed
+  Spacing open Seed & Alarm Setup (row readings + alarm limits in settings.seedAlarms: population ±%, singulation low,
+  spacing CV high). Location opens Work Setup, Guidance opens Set Track, Counters goes to Work Monitor. Tapping the map
+  module (not a drag) fills the page with a large map until Close.
 - **Seeder Settings from the display** (2026-11-30): window (app/seeder.js; Target Rate key, Seeder Settings button on the
   Planter page) for the target rate with five presets per crop (bridge `settings.seedRates`, /api/ops/seed-rates, per
   acre in the seeder's units), depth, downforce and closing. Command `seederSet` (arg "ratePerAcre=36000;depthMm=45")

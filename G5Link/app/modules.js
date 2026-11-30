@@ -17,9 +17,11 @@
     'Planter Summary': [['counters', 0, 0, 3, 2], ['map', 0, 2, 3, 4], ['guidance', 3, 0, 2, 4], ['vacuum', 3, 4, 2, 2], ['seedstar', 5, 0, 7, 6]],
     'Planter Details': [['seedstar', 0, 0, 8, 6], ['map', 8, 0, 4, 3], ['gauge', 8, 3, 4, 3]],
   };
+  // modules whose body opens a window when tapped (like the G5: tap a module for its settings)
+  const OPENS = { location: 'location', guidance: 'guidance', gauge: 'gauge', vacuum: 'vacuum', presets: null, counters: 'counters' };
   const host = (m, i) => m === 'map' ? '<div class="machine-map pm-map" data-shared-map></div>'
     : m === 'section' ? '<div class="pm-body" id="plSectionHome"><div class="side-body compact" id="plSection"></div></div>'
-      : `<div class="pm-body" data-pm="${m}" data-pm-i="${i}"></div>`;
+      : `<div class="pm-body" data-pm="${m}" data-pm-i="${i}"${OPENS[m] ? ` data-pm-open="${OPENS[m]}" role="button" tabindex="0"` : ''}></div>`;
   const before = document.querySelector('.page[data-name="Section Control"]');
   for (const [name, layout] of Object.entries(PAGES)) {
     const section = document.createElement('section');
@@ -40,14 +42,17 @@
   const rateUnit = sd => window.G5Seeder ? G5Seeder.unit(sd) : '';
   const kg = v => metric('rate') ? `${fmt(v, 0)} kg` : `${fmt(v * 2.20462, 0)} lb`;
   const inH2O = v => metric('pressure') ? `${fmt(v, 2)} kPa` : `${fmt(v * 4.01463, 1)} inH2O`;
-  const smallTile = (title, big, sub, opts = {}) => `<div class="pm-tile ${opts.alert ? 'alert' : ''} ${opts.off ? 'off' : ''}">
+  // planting alarm limits (Seed & Alarm Setup), kept with the display settings
+  const alarms = () => Object.assign({ popPct: 10, singLow: 92, spacingCv: 0.35 }, settings.seedAlarms || {});
+  window.G5SeedAlarms = alarms;
+  const smallTile = (title, big, sub, opts = {}) => `<div class="pm-tile ${opts.alert ? 'alert' : ''} ${opts.off ? 'off' : ''}"${opts.open ? ` data-pm-open="${opts.open}" role="button" tabindex="0" aria-label="${title} settings"` : ''}>
     <div class="t-title">${title}</div><div class="pm-big">${big}</div><div class="pm-sub">${sub || '&nbsp;'}</div></div>`;
-  const stages = (title, part, count) => {
-    if (!part || !part.stages || !part.stages.length) return smallTile(title, '---', 'Not reported', { off: true });
+  const stages = (title, part, count, open) => {
+    if (!part || !part.stages || !part.stages.length) return smallTile(title, '---', 'Not reported', { off: true, open });
     const u = part.unit === 'kPa' ? (metric('pressure') ? ' kPa' : ' psi') : '%';
     const val = v => !num(v) ? '---' : part.unit === 'kPa' && !metric('pressure') ? fmt(v * 0.145038, 1) : fmt(v, 0);
     const off = part.stages.slice(0, count).some(s => num(s.v) && num(s.t) && Math.abs(s.v - s.t) > Math.max(8, s.t * 0.15));
-    return `<div class="pm-tile ${off ? 'alert' : ''}"><div class="t-title">${title}</div><div class="pm-stages">${part.stages.slice(0, count).map((s, i) =>
+    return `<div class="pm-tile ${off ? 'alert' : ''}" data-pm-open="${open}" role="button" tabindex="0" aria-label="${title} settings"><div class="t-title">${title}</div><div class="pm-stages">${part.stages.slice(0, count).map((s, i) =>
       `<div><small>${esc(s.name || String(i + 1))}</small><b>${val(s.v)}</b><i>${val(s.t)}${u}</i></div>`).join('')}</div></div>`;
   };
 
@@ -58,19 +63,20 @@
     const popDev = sd.monitor && num(sd.actual) && sd.rate > 0 ? (sd.actual - sd.rate) / sd.rate * 100 : null;
     const g = p.gauge;
     const cv = num(p.spacingCv) ? p.spacingCv : null;
+    const al = alarms();
     return [
       smallTile(drill ? 'Rate' : 'Population', `${actual}<small>${esc(rateUnit(sd))}</small>`, `Target ${rate(sd, sd.rate)}`,
-        { alert: live && popDev !== null && Math.abs(popDev) > 10, off: !sd.monitor }),
+        { alert: live && popDev !== null && Math.abs(popDev) > al.popPct, off: !sd.monitor, open: 'rates' }),
       g ? smallTile('Gauge Wheels', `${num(g.margin) ? kg(g.margin) : '---'}`, `${num(g.contact) ? fmt(g.contact, 0) + '% contact' : ''}${num(g.target) ? ' · target ' + kg(g.target) : ''}`,
-        { alert: live && num(g.contact) && g.contact < 95 })
-        : smallTile('Gauge Wheels', '---', 'Not reported', { off: true }),
-      stages('Row Cleaners', p.cleaners, 3),
-      drill ? smallTile('Distribution', num(sd.cv) ? `${fmt(sd.cv, 1)}<small>% CV</small>` : '---', 'Seed distribution')
+        { alert: live && num(g.contact) && g.contact < 95, open: 'gauge' })
+        : smallTile('Gauge Wheels', '---', 'Not reported', { off: true, open: 'gauge' }),
+      stages('Row Cleaners', p.cleaners, 3, 'cleaners'),
+      drill ? smallTile('Distribution', num(sd.cv) ? `${fmt(sd.cv, 1)}<small>% CV</small>` : '---', 'Seed distribution', { open: 'seed' })
         : smallTile('Singulation', sing !== null ? `${fmt(sing, 1)}<small>%</small>` : '---',
-          num(sd.skips) ? `Skips ${fmt(sd.skips, 1)}% · Mult ${fmt(sd.doubles, 1)}%` : '', { alert: live && sing !== null && sing < 92 }),
-      cv !== null ? smallTile('Seed Spacing', fmt(cv, 2), 'CV', { alert: live && cv > 0.35 })
-        : smallTile('Seed Spacing', '---', 'Not reported', { off: true }),
-      stages('Closing Wheels', p.closers, 2),
+          num(sd.skips) ? `Skips ${fmt(sd.skips, 1)}% · Mult ${fmt(sd.doubles, 1)}%` : '', { alert: live && sing !== null && sing < al.singLow, open: 'seed' }),
+      cv !== null ? smallTile('Seed Spacing', fmt(cv, 2), 'CV', { alert: live && cv > al.spacingCv, open: 'seed' })
+        : smallTile('Seed Spacing', '---', 'Not reported', { off: true, open: 'seed' }),
+      stages('Closing Wheels', p.closers, 2, 'closers'),
     ].join('');
   }
 
@@ -182,14 +188,53 @@
   function render(d) {
     const imp = plant(d), sd = imp && imp.seeder;
     const sing = sd && num(sd.skips) && num(sd.doubles) ? 100 - sd.skips - sd.doubles : null;
-    edge('plSing', sing !== null && sd.fresh && sing < 92, 'Singulation below 92%.', 'warn');
+    const lim = alarms().singLow;
+    edge('plSing', sing !== null && sd.fresh && sing < lim, `Singulation below ${fmt(lim, 0)}%.`, 'warn');
+    for (const big of document.querySelectorAll('.pm-big-map')) if (!big.closest('.page.active')) shrinkMap(big);
     const page = document.querySelector('.pm-page.active');
     if (page || settings.pageName === 'Section Control') renderSection(d, imp);
     if (!page) return;
     for (const el of page.querySelectorAll('[data-pm]')) setHtml(el, MODULES[el.dataset.pm](d, imp));
   }
 
+  // Tap the map module for a large map (a drag pans the map instead); Close puts it back.
+  let down = null;
+  document.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; }, true);
+  function growMap(host) {
+    const box = host.closest('.pm') || host;
+    box.classList.add('pm-big-map');
+    host.classList.add('full');
+    if (!host.querySelector('.pm-map-close')) host.insertAdjacentHTML('beforeend', '<button type="button" class="g5btn pm-map-close" aria-label="Close large map">Close</button>');
+  }
+  function shrinkMap(box) {
+    box.classList.remove('pm-big-map');
+    const host = box.matches('[data-shared-map]') ? box : box.querySelector('[data-shared-map]');
+    if (host) { host.classList.remove('full'); host.querySelector('.pm-map-close')?.remove(); }
+  }
+  const OPEN = {
+    rates: () => window.G5Seeder && G5Seeder.open(),
+    gauge: () => window.G5Seeder && G5Seeder.openPart('gauge'),
+    cleaners: () => window.G5Seeder && G5Seeder.openPart('cleaners'),
+    closers: () => window.G5Seeder && G5Seeder.openPart('closers'),
+    vacuum: () => window.G5Seeder && G5Seeder.openPart('vacuum'),
+    seed: () => window.G5Seeder && G5Seeder.openPart('seed'),
+    location: () => $('appWorkSetup').click(),
+    guidance: () => $('setTrackBtn').click(),
+    counters: () => showPage('Work Monitor'),
+  };
+  document.addEventListener('keydown', e => {
+    const t = e.target.closest && e.target.closest('[data-pm-open]');
+    if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); }
+  });
+
   document.addEventListener('click', e => {
+    const close = e.target.closest('.pm-map-close');
+    if (close) { shrinkMap(close.closest('.pm-big-map')); return; }
+    const map = e.target.closest('[data-shared-map]');
+    if (map && !map.closest('.pm-big-map') && map.closest('.page.active') && !e.target.closest('button, a, input, .map-legend')
+        && (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8)) { growMap(map); return; }
+    const open = e.target.closest('[data-pm-open]');
+    if (open && !e.target.closest('button:not([data-pm-open])') && OPEN[open.dataset.pmOpen]) { OPEN[open.dataset.pmOpen](); return; }
     const row = e.target.closest('[data-pm-row]');
     if (row) { inspected = Number(row.dataset.pmRow); render(data); return; }
     const fsb = e.target.closest('[data-pm-faststart] button');

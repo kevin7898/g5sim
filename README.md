@@ -14,7 +14,7 @@ FS25_G5Link mod -- telemetry.xml -->  G5Link bridge (Node.js) -- live stream -->
 | [`G5Link/`](G5Link/) | The project: FS25 mod, Node bridge, web display app, build tools. Start with [G5Link/README.md](G5Link/README.md) for install and use. |
 | [`G5Link/dist/`](G5Link/dist/) | Built zips: `FS25_G5Link.zip` (mod) and `G5Link-PC.zip` (bridge + app). |
 | [Optional companion mods](G5Link/companion-mods/) | Download FieldPath Realistic Seeder, Wheat Varieties, Dynamic Fuel Consumption, Courseplay Route Guard, Farm Finance and Hydraulic Autosteer Wheel. |
-| [`research/`](research/) | Study notes from the Deere Display Simulator and the G5 help center (944 pages), plus the site exploration log. |
+| [`research/`](research/) | Study notes from the Deere Display Simulator and the G5 help center (944 pages), plus the site exploration log. The [complete illustrated G5 simulator reference](research/Deere%20G5%20Display%20Simulator%20Complete%20Field%20Reference.pdf) includes planting, combine, sprayer, tractor/tillage, menu, boundary, and all 469 captures. |
 | [`NOTES.md`](NOTES.md) | **Handoff notes**: current status, what's verified vs. assumed, design reference, next steps. |
 | [`CLAUDE.md`](CLAUDE.md) | Context for Claude Code when working on this repo. |
 

@@ -1023,6 +1023,60 @@ function G5Link:writeSeeder(xml, k, snap)
             end
         end
     end
+    self:writePlanterHardware(xml, k .. ".planter", snap.planter)
+end
+
+-- Optional planter hardware readings (snapshot.planter, see research/realistic-seeder-planter-contract.md):
+-- gauge-wheel load, row cleaner and closing-wheel stages, vacuum and Fast Start. Each part is written only when
+-- the seeder reports it, so the display can tell "not fitted / not reported" from a zero reading.
+local function stageList(xml, base, tag, stages)
+    if type(stages) ~= "table" then return end
+    local n = 0
+    for _, s in ipairs(stages) do
+        if type(s) == "table" and n < 8 then
+            local sk = string.format("%s.%s(%d)", base, tag, n)
+            setNumber(xml, sk .. "#v", s.value, 1)
+            setNumber(xml, sk .. "#t", s.target, 1)
+            if type(s.name) == "string" then xml:setString(sk .. "#name", s.name) end
+            n = n + 1
+        end
+    end
+end
+function G5Link:writePlanterHardware(xml, k, p)
+    if type(p) ~= "table" then return end
+    local gw = type(p.gaugeWheels) == "table" and p.gaugeWheels or nil
+    if gw ~= nil then
+        setNumber(xml, k .. ".gauge#contact", gw.contactPercent, 1)     -- % of time with ground contact
+        setNumber(xml, k .. ".gauge#margin", gw.marginKg, 1)             -- load left on the gauge wheels
+        setNumber(xml, k .. ".gauge#target", gw.targetMarginKg, 1)
+        setNumber(xml, k .. ".gauge#load", gw.loadKg, 1)
+        if type(gw.mode) == "string" then xml:setString(k .. ".gauge#mode", gw.mode) end
+    end
+    local rc = type(p.rowCleaners) == "table" and p.rowCleaners or nil
+    if rc ~= nil then
+        xml:setString(k .. ".cleaners#unit", tostring(rc.unit or "percent"))
+        stageList(xml, k .. ".cleaners", "stage", rc.stages)
+    end
+    local cw = type(p.closingWheels) == "table" and p.closingWheels or nil
+    if cw ~= nil then
+        xml:setString(k .. ".closers#unit", tostring(cw.unit or "percent"))
+        stageList(xml, k .. ".closers", "stage", cw.stages)
+    end
+    local vac = type(p.vacuum) == "table" and p.vacuum or nil
+    if vac ~= nil then
+        setNumber(xml, k .. ".vacuum#target", vac.targetKPa, 2)
+        if type(vac.readingsKPa) == "table" then
+            for i, v in ipairs(vac.readingsKPa) do
+                if i <= 8 then setNumber(xml, string.format("%s.vacuum.r(%d)#kPa", k, i - 1), v, 2) end
+            end
+        end
+    end
+    local fs = type(p.fastStart) == "table" and p.fastStart or nil
+    if fs ~= nil then
+        xml:setBool(k .. ".fastStart#available", fs.available == true)
+        xml:setBool(k .. ".fastStart#active", fs.active == true)
+    end
+    setNumber(xml, k .. "#spacingCv", p.seedSpacingCv, 3)
 end
 
 ---------------------------------------------------------------------------
@@ -1993,6 +2047,27 @@ function G5Link:setSeeder(vehicle, cmd)
     result(false, "No Realistic Seeder planter or drill attached")
 end
 
+-- Fast Start from the display: Realistic Seeder's optional setFastStart(vehicle, on) -> ok, text.
+function G5Link:setSeederFastStart(vehicle, on)
+    local function result(ok, text)
+        self.seederCmd = {n = (self.seederCmd and self.seederCmd.n or 0) + 1, ok = ok == true, text = tostring(text or "")}
+    end
+    local api = g_currentMission and g_currentMission.realisticSeederAPI
+    if type(api) ~= "table" or type(api.setFastStart) ~= "function" or type(api.getSnapshot) ~= "function" then
+        return result(false, "Fast Start is not available in this Realistic Seeder version")
+    end
+    for _, impl in ipairs(self:getImplements(vehicle)) do
+        local ok, snap = pcall(api.getSnapshot, impl)
+        if ok and type(snap) == "table" then
+            local done, applied, text = pcall(api.setFastStart, impl, on)
+            if not done then return result(false, applied) end
+            if self.seederCache ~= nil then self.seederCache[impl] = nil end
+            return result(applied == true, text or (applied and "Fast Start " .. (on and "on" or "off") or "Not applied"))
+        end
+    end
+    result(false, "No Realistic Seeder planter attached")
+end
+
 function G5Link:runCommand(vehicle, cmd)
     local name = cmd.name
     if name == "resetWork" then
@@ -2097,6 +2172,8 @@ function G5Link:runCommand(vehicle, cmd)
 
     elseif name == "seederSet" then
         self:setSeeder(vehicle, cmd)
+    elseif name == "seederFastStart" then
+        self:setSeederFastStart(vehicle, cmd.value ~= 0)
     elseif name == "implTurnOn" then
         local impl = self:getImplements(vehicle)[cmd.index + 1]
         if impl ~= nil and bool(call(impl, "getCanBeTurnedOn")) then

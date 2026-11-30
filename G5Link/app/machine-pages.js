@@ -51,7 +51,7 @@
       setHtml($('sectionRunLanes'), options.map((bit, n) => `<button type="button" class="lane-mark ${bit === 'a' ? 'auto' : bit === '1' ? 'on' : ''} ${n === selectedLane ? 'is-selected' : ''}"
         data-run-lane="${n}" aria-pressed="${n === selectedLane}" aria-label="Inspect ${name.toLowerCase()} ${n + 1}, ${esc(stateName(bit))}">${n + 1}</button>`).join(''));
     }
-    const info = $(dedicated ? 'sectionRunDetail' : 'plLaneDetail');
+    const info = $('sectionRunDetail');
     const row = selectedLane === null ? null : readings[selectedLane];
     const bit = selectedLane === null ? null : options[selectedLane];
     if (row == null && bit == null) { setHtml(info, ''); return; }
@@ -150,15 +150,11 @@
     const page = settings.pageName;
     if (['Tillage', 'Harvest Logistics', 'Spraying'].includes(page)) syncJob(d);
     if (page === 'Tillage') renderTillage(d);
-    if (page === 'Planter' || page === 'Section Control') renderLanes(d, page === 'Section Control');
+    if (page === 'Section Control') renderLanes(d, true);
     if (page === 'Harvest Logistics') renderLogistics(d);
     if (page === 'Spraying' || page === 'Boom & Sections') renderSpray(d, page === 'Boom & Sections');
   }
 
-  $('plRows').onclick = e => {
-    const hit = e.target.closest('[data-pl-inspect]');
-    if (hit) { selectedLane = Number(hit.dataset.plInspect); renderLanes(data, false); }
-  };
   $('sectionRunLanes').onclick = e => {
     const hit = e.target.closest('[data-run-lane]');
     if (hit) { selectedLane = Number(hit.dataset.runLane); renderLanes(data, true); $('sectionRunLanes').querySelector(`[data-run-lane="${selectedLane}"]`)?.focus(); }

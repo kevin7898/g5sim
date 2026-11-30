@@ -499,7 +499,12 @@ local function seederApi(planter)
                     population = {targetSeedsPerAcre = 34000, establishedSeedsPerAcre = 33100, yieldPotentialPercent = 97.2}},
                 rows = {{row = 1, active = true, targetRatePerAcre = 34000, actualRatePerAcre = 34210, skipsPercent = 1.25, doublesPercent = 0.75},
                         {row = 2, active = false, targetRatePerAcre = 34000, actualRatePerAcre = 0}},
-                presets = {{crop = "MAIZE"}}}
+                presets = {{crop = "MAIZE"}},
+                planter = {gaugeWheels = {contactPercent = 98.5, marginKg = 45, targetMarginKg = 50, loadKg = 120},
+                    rowCleaners = {unit = "percent", stages = {{value = 40, target = 40}, {value = 55, target = 50}, {value = 30, target = 30}}},
+                    closingWheels = {stages = {{value = 60, target = 60}, {value = 35, target = 40}}},
+                    vacuum = {targetKPa = 3.7, readingsKPa = {3.68, 3.74}},
+                    fastStart = {available = true, active = false}, seedSpacingCv = 0.21}}
         end,
     }
 end

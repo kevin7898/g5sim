@@ -119,6 +119,15 @@ for (const s of ['vanilla_tractor', 'combine_all_mods', 'external_api', 'broken_
   eq(imp.seeder && imp.seeder.unit, 'seedsPerAcre', 'live: seeder unit');
   eq(imp.seeder && imp.seeder.rows.length, 2, 'live: seeder rows');
   eq(imp.seeder && imp.seeder.rows[0].actual, 34210, 'live: seeder row actual');
+  const ph = imp.seeder && imp.seeder.planter;
+  eq(ph && ph.gauge.margin, 45, 'live: gauge-wheel margin');
+  eq(ph && ph.cleaners.stages.length, 3, 'live: row cleaner stages');
+  eq(ph && ph.cleaners.stages[1].v, 55, 'live: row cleaner stage value');
+  eq(ph && ph.closers.stages[1].t, 40, 'live: closing-wheel stage target');
+  eq(ph && ph.vacuum.readings.length, 2, 'live: vacuum readings');
+  eq(ph && ph.vacuum.target, 3.7, 'live: vacuum target');
+  eq(ph && ph.fastStart.available, true, 'live: Fast Start available');
+  eq(ph && ph.spacingCv, 0.21, 'live: seed spacing CV');
 }
 const live = path.join(OUT, 'combine_all_mods', 'telemetry_live.xml');
 if (fs.existsSync(live)) {

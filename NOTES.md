@@ -273,6 +273,16 @@ from `FieldPathPrivateIntegration.lua`:
   coverage files and restores the copy. A bridge restart in the same session changes nothing; a save seen for the first
   time is taken as it is. Not covered: an operation cleared with New Work after the save cannot be brought back.
 
+- **Planting run pages on a module grid** (2026-11-30, app/modules.js): Deere's planting set (Planter Overview,
+  Planter & Fertilizer Summary, Guidance, Planter Summary, Planter Details) on the same 12 x 6 grid as custom pages,
+  one module library so a module looks the same on every page. SeedStar module: Population (ksds/ac, target under),
+  Gauge Wheels, Row Cleaners (3 stages), Singulation, Seed Spacing, Closing Wheels (2 stages), row deviation chart
+  (high / inspected / low row; tap a bar or the strip), row status strip (planting, overlap off, manual off, not
+  planting). Also Fast Start (module + key, command seederFastStart), Gauge Wheels, Vacuum (inH2O / kPa), Target
+  Rates, ExactRate fertilizer tank. The old Planter page markup is gone; #plSection lives in the Section Control
+  module and machine-pages.js still moves it to the Section Control page. Hardware readings come from the optional
+  Realistic Seeder `snapshot.planter` table (research/realistic-seeder-planter-contract.md, telemetry
+  `seeder.planter`); missing parts show "Not reported". The demo planter reports all of them.
 - **Seeder Settings from the display** (2026-11-30): window (app/seeder.js; Target Rate key, Seeder Settings button on the
   Planter page) for the target rate with five presets per crop (bridge `settings.seedRates`, /api/ops/seed-rates, per
   acre in the seeder's units), depth, downforce and closing. Command `seederSet` (arg "ratePerAcre=36000;depthMm=45")

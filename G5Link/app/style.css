@@ -123,6 +123,66 @@ svg { display: block; }
 
 .run-grid { display: grid; height: 100%; min-height: 0; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); gap: 4px; }
 .run-module h2 { margin: 0; }
+/* Planting module grid (modules.js): one 12 x 6 grid, the same module look on every planting page */
+.pm-page { padding: 4px 8px 6px; }
+.pm { min-width: 0; min-height: 0; overflow: hidden; }
+.pm > .mod-title { margin: 0; flex: none; }
+.pm-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; overflow: hidden; }
+.pm-map { flex: 1; min-height: 0; }
+.pm-none { margin: auto; padding: 8px; text-align: center; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.pm-kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-content: start; font-size: var(--fs-md); }
+.pm-kv span { color: var(--muted); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-kv b { text-align: right; color: var(--ink); font-size: var(--fs-lg); white-space: nowrap; }
+.pm-tiles { flex: 1 1 0; min-height: 150px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 4px; }
+.pm-tile { background: var(--cream); border: 1px solid var(--rule); border-top: 5px solid var(--tile-on); display: flex; flex-direction: column; align-items: center;
+  justify-content: space-between; padding: 3px 6px 5px; min-width: 0; min-height: 0; }
+.pm-tile .t-title { margin-top: 2px; font-size: var(--fs-md); }
+.pm-tile.off { border-top-color: var(--tile-off); }
+.pm-tile.alert { border-top-color: var(--stop); background: var(--alert-bg); }
+.pm-big { font-size: var(--fs-2xl); font-weight: 800; color: var(--ink); white-space: nowrap; line-height: 1.05; }
+.pm-big small { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); margin-left: 4px; }
+.pm-tile.off .pm-big { color: var(--muted); }
+.pm-sub { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pm-stages { flex: 1; display: flex; gap: 10px; align-items: center; }
+.pm-stages div { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.pm-stages small { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; }
+.pm-stages b { font-size: var(--fs-xl); font-weight: 800; }
+.pm-stages i { font-style: normal; font-size: var(--fs-xs); color: var(--muted); font-weight: 700; border-top: 1px solid var(--rule); }
+.pm-chart { flex: 1 1 0; min-height: 70px; display: flex; gap: 4px; background: var(--cream); border: 1px solid var(--rule); padding: 3px 4px; }
+.pm-scale { display: flex; flex-direction: column; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted); font-weight: 700; width: 40px; text-align: right; }
+.pm-bars { flex: 1; display: flex; gap: 2px; position: relative; background: linear-gradient(var(--frame), var(--frame)) 0 50% / 100% 1px no-repeat; }
+.pm-bar { flex: 1; position: relative; border: 0; padding: 0; background: transparent; cursor: pointer; min-width: 0; }
+.pm-bar i { position: absolute; left: 15%; right: 15%; background: var(--tile-on); }
+.pm-bar i.mid { background: var(--warn); } .pm-bar i.bad { background: var(--stop); }
+.pm-bar.sel { background: rgba(255, 210, 0, .35); } .pm-bar.hi { background: rgba(50, 176, 75, .14); } .pm-bar.lo { background: rgba(210, 38, 44, .12); }
+.pm-strip { flex: none; display: flex; gap: 2px; height: 16px; }
+.pm-strip i { flex: 1; background: #c9c8b4; border: 1px solid var(--frame); cursor: pointer; }
+.pm-strip i.on { background: var(--tile-on); } .pm-strip i.auto { background: var(--warn); } .pm-strip i.manual { background: #fff; }
+.pm-strip i.fault { background: var(--stop); } .pm-strip i.sel { outline: 2px solid var(--ink); outline-offset: -1px; }
+.pm-rowinfo { flex: none; display: flex; justify-content: space-between; gap: 6px; font-size: var(--fs-sm); font-weight: 700; }
+.pm-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 6px; border-radius: 3px; background: var(--cream); border: 1px solid var(--rule); }
+.pm-tag.sel { flex: 1; text-align: center; background: var(--yellow); border-color: #8a7400; color: #1e1e1b; }
+.pm-tools { flex: none; display: flex; justify-content: flex-end; gap: 6px; }
+.pm-tools .g5btn { height: var(--h-sm); padding: 0 14px; font-size: var(--fs-md); }
+.pm-big-state { margin-top: 6px; text-align: center; font-size: var(--fs-2xl); font-weight: 800; color: var(--muted); }
+.pm-big-state.on { color: #1f8a36; }
+.pm-seg { height: var(--h-sm); margin-top: auto; }
+.pm-seg button { min-width: 0; font-size: var(--fs-md); }
+#plSectionHome .side-body { padding: 0; }
+.pm-m-section .pl-sec { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.pm-m-section .pl-sec .seg { height: var(--h-sm); }
+.pm-m-section .pl-sec .seg button { min-width: 0; font-size: var(--fs-md); }
+.pm-m-section .pl-overlap { height: var(--h-sm); font-size: var(--fs-sm); padding: 0 6px; }
+.pm-meter { position: relative; height: 18px; border: 2px solid var(--frame); background: var(--cream); flex: none; }
+.pm-meter i { display: block; height: 100%; background: var(--tile-on); } .pm-meter i.low { background: var(--stop); }
+.pm-meter b { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; background: var(--ink); }
+.pm-gauge, .pm-fert { display: flex; flex-direction: column; gap: 8px; }
+.pm-fert { flex-direction: row; align-items: center; gap: 14px; } .pm-fert .pm-meter { width: 32%; } .pm-fert .pm-kv { flex: 1; }
+.pm-presets { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; border: 0; padding: 0; background: transparent; cursor: pointer; font: inherit; }
+.pm-presets span { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--cream); border: 1px solid var(--rule);
+  font-size: var(--fs-md); font-weight: 800; color: var(--ink); }
+.pm-presets span small { font-size: var(--fs-xs); color: var(--muted); }
+.pm-presets span.on { background: var(--yellow); border-color: #8a7400; }
 .run-values { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 6px 12px; padding: 10px; font-size: var(--fs-sm); }
 .run-values span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-values b { text-align: right; }

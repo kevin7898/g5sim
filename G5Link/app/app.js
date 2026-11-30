@@ -51,6 +51,9 @@ const PAGE_RULES = {
   'Harvest Logistics': d => !!d.combine,
   'Tillage': d => (d.implements || []).some(i => i.tillage),
   'Planter': d => hasSeeder(d),
+  'Planter & Fertilizer Summary': d => hasSeeder(d),
+  'Planter Summary': d => hasSeeder(d),
+  'Planter Details': d => hasSeeder(d),
   'Section Control': d => hasSeeder(d),
   'Spraying': d => !!d.rate || (d.implements || []).some(i => i.sprayer),
   'Boom & Sections': d => !!d.rate || (d.implements || []).some(i => i.sprayer),
@@ -488,7 +491,7 @@ function render() {
   renderHarvestAuto(d, v);
   renderTillage(d, v, w, r);
   renderField(d);
-  renderPlanter(d);
+  G5Planting.render(d);
   if (window.onTelemetry) window.onTelemetry(d);
   window.G5RunPages?.render(d);
   window.G5MachinePages?.render(d);
@@ -981,98 +984,6 @@ const SR = {
   unit: sd => sd.unit === 'poundsPerAcre' ? (metric('rate') ? 'kg/ha' : 'lb/ac') : (metric('rate') ? 'seeds/ha' : 'seeds/ac'),
   conv: (sd, v) => typeof v !== 'number' ? null : sd.unit === 'poundsPerAcre' ? (metric('rate') ? v * 1.12085 : v) : (metric('rate') ? v * 2.47105 : v),
 };
-function renderPlanter(d) {
-  const imp = (d.implements || []).find(i => i.seeder || i.operation === 'seeding');
-  const sd = imp && imp.seeder;
-  const sing = sd && typeof sd.skips === 'number' && typeof sd.doubles === 'number' ? 100 - sd.skips - sd.doubles : null;
-  edge('plSing', sing !== null && sd.fresh && sing < 92, 'Singulation below 92%.', 'warn');
-  if (!sd) {
-    if (!imp) return;
-    const status = d.workState?.state;
-    $('plTitle').textContent = `${imp.name}${imp.stockCrop ? ' · ' + imp.stockCrop : ''}`;
-    setHtml($('plTiles'), [tile('Working Width', imp.width > 0 ? U.width(imp.width) : '—'),
-      tile('Ground Work', status === 'active' ? 'Active' : status === 'ready' ? 'Ready' : status === 'paused' ? 'Paused' : '—', '', { on: status === 'active' }),
-      tile('Seed Used', '—'), tile('Seed Rate', '—')].join(''));
-    setHtml($('plRows'), '<p class="pl-none">Row measurements require a supported seed monitor.</p>');
-    setHtml($('plSection'), '<p class="hint">Section controls require a supported seeder.</p>');
-    setHtml($('plMonitor'), '<p class="hint">Stock FS25 seeder</p>');
-    setHtml($('plSoil'), '');
-    return;
-  }
-  const drill = sd.kind === 'drill';
-  const CROPS = { MAIZE: 'Corn', SOYBEAN: 'Soybeans', WV_SPRINGWHEAT: 'Spring Wheat', WV_WINTERWHEAT: 'Winter Wheat' };
-  const cropName = sd.crop ? CROPS[String(sd.crop).toUpperCase()] || String(sd.crop).toLowerCase().replace(/(^|_)([a-z])/g, (m, a, b) => (a ? ' ' : '') + b.toUpperCase()) : '';
-  $('plTitle').textContent = `${imp.name}${cropName ? ' - ' + cropName : ''}`;
-  const unit = SR.unit(sd);
-  const rateTxt = v => { const x = SR.conv(sd, v); return x === null ? '---' : fmt(x, drill ? 1 : 0); };
-  // Population is always a seed count per acre, also on drills whose rate is a weight. Millions are shortened.
-  const popTxt = v => {
-    if (typeof v !== 'number') return { value: '---', unit: '' };
-    const x = metric('rate') ? v * 2.47105 : v, unit = metric('rate') ? 'seeds/ha' : 'seeds/ac';
-    return x >= 1e6 ? { value: fmt(x / 1e6, 2), unit: 'M ' + unit } : { value: fmt(x, 0), unit };
-  };
-  const pctTile = (t, v, opts = {}) => tile(t, typeof v === 'number' ? fmt(v, opts.d ?? 1) : '---', typeof v === 'number' ? '%' : '', opts);
-  const live = !!sd.fresh;
-  setHtml($('plTiles'), [
-    tile('Target Rate', rateTxt(sd.rate), unit, { on: live }),
-    tile('Actual Rate', sd.monitor ? rateTxt(sd.actual) : '---', sd.monitor ? unit : '', { on: live && sd.monitor, sub: sd.monitor ? '' : 'No seed monitor' }),
-    pctTile('Singulation', sing, { on: live, alert: sing !== null && sing < 92 }),
-    pctTile('Skips', sd.skips, { on: live, d: 2, alert: sd.skips > 4 }),
-    drill ? pctTile('Distribution CV', sd.cv, { on: live }) : pctTile('Doubles', sd.doubles, { on: live, d: 2, alert: sd.doubles > 4 }),
-    tile('Seed Depth', typeof (sd.depth ?? sd.depthSet) === 'number' ? (metric('distance') ? fmt(sd.depth ?? sd.depthSet, 0) : fmt((sd.depth ?? sd.depthSet) / 25.4, 2)) : '---',
-      metric('distance') ? 'mm' : 'in', { sub: typeof sd.depth === 'number' ? 'Measured' : 'Set' }),
-    tile('Population', popTxt(sd.popEstablished).value, popTxt(sd.popEstablished).unit, { sub: 'Established (est.)' }),
-    pctTile('Yield Potential', sd.yieldPotential, { sub: 'Placement model' }),
-  ].join(''));
-
-  // live lane states from Section Control (1 on, 0 off, a = shut off automatically); row readings from the seed monitor
-  const sc = imp.section, states = (sc && sc.states) || [];
-  const rows = (sd.rows || []).length ? sd.rows : states.map((c, i) => ({ r: i + 1, on: c === '1' && live, target: null }));
-  const laneWord = sc && sc.kind === 'section' ? 'Section' : 'Row';
-  setHtml($('plRows'), !rows.length
-    ? `<p class="pl-none">${sd.monitor ? 'No row clutches or row drives fitted: row readings are not available.' : 'Row readings need a seed monitor and row clutches or drives.'}</p>`
-    : rows.map((r, i) => {
-      const auto = states[i] === 'a';
-      const ratio = r.on && r.target ? (r.actual || 0) / r.target : r.on ? 1 : 0;
-      const dev = Math.abs(ratio - 1), cls = auto ? 'auto' : !r.on ? 'off' : dev <= 0.05 ? 'ok' : dev <= 0.1 ? 'mid' : 'bad';
-      const h = r.on ? Math.min(100, ratio * 80) : auto ? 80 : 6;
-      const val = r.on ? (typeof r.actual === 'number' ? rateTxt(r.actual) : 'on') : auto ? 'auto' : 'off';
-      return `<button type="button" class="pl-row" data-pl-inspect="${i}" aria-label="Inspect ${laneWord.toLowerCase()} ${i + 1}"><div class="pl-bar"><i class="${cls}" style="height:${h.toFixed(0)}%"></i></div><b>${fmt(r.r, 0)}</b><span>${val}</span></button>`;
-    }).join(''));
-
-  const g = d.section;
-  const need = g && !g.allowed ? (g.need === 'receiver' ? 'No GPS receiver' : 'Activation needed (StarFire)') : null;
-  const autoOff = states.filter(c => c === 'a').length;
-  const ctl = sc && sc.controller;
-  const status = !sc ? 'Not fitted' : need ? need : ctl === 'G5Link' ? (sc.auto ? 'On' : 'Off') : ctl === 'monitor' ? (sc.auto ? 'On (implement monitor)' : 'Off (implement monitor)') : g ? 'Waiting' : 'Off';
-  const ready = !!(sc && g && g.allowed);
-  setHtml($('plSection'), [
-    `<div class="kv"><span>${sc ? 'Status' : 'Needs row clutches or sections'}</span><b>${esc(status)}${sc && sc.auto && autoOff ? ` · ${autoOff}/${fmt(sc.lanes, 0)} off` : sc ? ` · ${fmt(sc.lanes, 0)} ${laneWord.toLowerCase()}s` : ''}</b></div>`,
-    `<div class="pl-sec"><div class="seg sm" id="plSecMaster"><button data-v="1" class="${g && g.on ? 'on' : ''}" ${ready ? '' : 'disabled'}>On</button><button data-v="0" class="${g && !g.on ? 'on' : ''}" ${ready ? '' : 'disabled'}>Off</button></div>`,
-    `<button class="g5btn pl-overlap" id="plSecOverlap" data-v="${((Number(g && g.overlap) || 0) + 1) % 3}" ${ready ? '' : 'disabled'}>${['Minimize Skips', '50% Covered', 'Minimize Overlap'][Number(g && g.overlap) || 0]}</button></div>`,
-  ].join(''));
-
-  const kv = (k, val) => `<div class="kv"><span>${k}</span><b>${val}</b></div>`;
-  setHtml($('plMonitor'), [
-    `<button class="g5btn pl-settings" data-seed-settings>Seeder Settings</button>`,
-    kv('Seed Monitor', sd.monitor ? (live ? 'Live' : 'No recent sample') : 'Not fitted'),
-    kv('Downforce', typeof sd.pressure === 'number' ? fmt(sd.pressure, 0) + ' %' : '---'),
-    kv('Closing', typeof sd.closing === 'number' ? fmt(sd.closing, 0) + ' %' : '---'),
-  ].join(''));
-  const src = { sensor: 'Soil sensor', SeasonalCropStress: 'Seasonal Crop Stress', model: 'Placement model' }[sd.soilSource] || (sd.soilSource || '---');
-  setHtml($('plSoil'), [
-    kv('Soil Moisture', typeof sd.moisture === 'number' ? fmt(sd.moisture * 100, 0) + ' %' : '---'),
-    kv('Compaction', typeof sd.compaction === 'number' ? fmt(sd.compaction * 100, 0) + ' %' : '---'),
-  ].join(''));
-  $('plSoilTitle').title = 'Source: ' + src;
-}
-
-$('plSection').onclick = e => {
-  const b = e.target.closest('button'); if (!b || b.disabled) return;
-  if (b.closest('#plSecMaster')) return send('section', Number(b.dataset.v), 0, b);
-  if (b.id === 'plSecOverlap') return send('sectionOverlap', Number(b.dataset.v), 0, b);
-};
-
 // ------------------------------------------------------------ Field page (other mods)
 const STATUS_TAG = { Good: 'on', Fair: '', Poor: 'alert' };
 function renderField(d) {

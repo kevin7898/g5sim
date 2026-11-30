@@ -14,7 +14,8 @@
   const factory = {
     tractor: { name: 'Tractor', pages: ['Guidance', 'Tractor', 'Work Monitor', 'Implement Details', 'Machine Monitor', 'Field', 'Hydraulics', 'EPG'] },
     tillage: { name: 'Tillage', pages: ['Guidance', 'Tillage', 'Work Monitor', 'Implement Details', 'Tractor', 'Hydraulics', 'EPG'] },
-    seeder: { name: 'Planting & Drilling', pages: ['Guidance', 'Planter', 'Section Control', 'Work Monitor', 'Implement Details', 'Hydraulics', 'EPG'] },
+    // Deere's planting set (Planter Overview, Planter & Fertilizer Summary, Guidance, Planter Summary, Planter Details)
+    seeder: { name: 'Planting & Drilling', pages: ['Planter', 'Planter & Fertilizer Summary', 'Guidance', 'Planter Summary', 'Planter Details', 'Section Control', 'Hydraulics', 'EPG'] },
     combine: { name: 'Harvest', pages: ['Harvesting', 'Work Monitor', 'Harvest Automation', 'Harvest Logistics', 'Guidance', 'Hydraulics', 'EPG'] },
     sprayer: { name: 'Spraying', pages: ['Guidance', 'Spraying', 'Boom & Sections', 'Work Monitor', 'Implement Details', 'Hydraulics', 'EPG'] },
   };

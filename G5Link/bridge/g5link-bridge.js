@@ -225,7 +225,24 @@ function controlsFromNode(n) {
 // Realistic Seeder block (per implement): attributes plus per-row readings.
 function seederFromNode(n) {
   if (!n) return null;
-  return { ...n.attrs, rows: children(n, 'row').map(r => r.attrs) };
+  return { ...n.attrs, rows: children(n, 'row').map(r => r.attrs), planter: planterFromNode(child(n, 'planter')) };
+}
+
+// Optional planter hardware (Realistic Seeder snapshot.planter): gauge wheels, row cleaner and closing-wheel
+// stages, vacuum and Fast Start. A part the seeder does not report is null.
+function planterFromNode(n) {
+  if (!n) return null;
+  const part = name => child(n, name);
+  const stages = p => p ? { unit: p.attrs.unit || 'percent', stages: children(p, 'stage').map(s => s.attrs) } : null;
+  const vac = part('vacuum');
+  return {
+    ...n.attrs,
+    gauge: part('gauge') ? part('gauge').attrs : null,
+    cleaners: stages(part('cleaners')),
+    closers: stages(part('closers')),
+    vacuum: vac ? { target: vac.attrs.target, readings: children(vac, 'r').map(r => r.attrs.kPa) } : null,
+    fastStart: part('fastStart') ? part('fastStart').attrs : null,
+  };
 }
 
 // Row/section shutoff of one implement (Realistic Seeder 2.6+): lane states 1 on, 0 off, a = shut off automatically.
@@ -586,7 +603,7 @@ const ALLOWED = new Set(['motorToggle', 'cruiseToggle', 'cruiseSet', 'cruiseAdju
   'lowerAll', 'turnOnAll', 'implTurnOn', 'resetWork',
   'pipeToggle', 'foldToggle', 'lightsToggle', 'workLightsToggle', 'beaconToggle', 'hazardToggle',
   'harvestAuto', 'harvestAutoMax', 'tillageDepth', 'tillageDepthAdjust', 'tillageLevel', 'grainCart', 'grainCartNext', 'rtk', 'autotrac', 'rateAuto', 'rateStep', 'section', 'sectionOverlap', 'boomWidth',
-  'scvSet', 'scvAssign', 'scvFloat', 'epgMode', 'harvestSetting', 'harvestOptimum', 'harvestAutoSet', 'seederSet']);
+  'scvSet', 'scvAssign', 'scvFloat', 'epgMode', 'harvestSetting', 'harvestOptimum', 'harvestAutoSet', 'seederSet', 'seederFastStart']);
 let cmdQueue = [];
 let nextCmdId = 1;
 
@@ -698,6 +715,10 @@ function demoCommand(c) {
     case 'scvSet': case 'scvAssign': case 'scvFloat': case 'epgMode': demoHydCommand(c); break;
     case 'harvestSetting': case 'harvestOptimum': case 'harvestAutoSet': demoHarvestCommand(c); break;
     case 'seederSet': demoSeederCommand(c); break;
+    case 'seederFastStart':
+      demo.fastStart = !!c.value;
+      demo.seederCmd = { n: (demo.seederCmd ? demo.seederCmd.n : 0) + 1, ok: true, text: 'Fast Start ' + (demo.fastStart ? 'on' : 'off') };
+      break;
   }
   demo.lastCmd = c.id;
 }
@@ -1205,6 +1226,16 @@ function demoSeeder(working) {
     lph: 39.2,                                       // ~34,000 seeds/ac of corn at ~3,000 seeds/kg, 0.72 kg/L
     rows: Array.from({ length: 16 }, (_, i) => ({ r: i + 1, on: working && states[i] === '1', target: rate,
       actual: working && states[i] === '1' ? Math.round(actual * (1 + 0.012 * Math.sin(i * 1.7 + s / 7))) : 0, skips, doubles })),
+    // planter hardware as a future Realistic Seeder would report it (research/realistic-seeder-planter-contract.md)
+    planter: {
+      spacingCv: +(0.18 + 0.05 * Math.max(0, Math.sin(demo.x / 41))).toFixed(2),
+      gauge: { contact: working ? +(97 + 2 * Math.sin(s / 9)).toFixed(1) : 0, margin: working ? +(48 + 9 * Math.sin(demo.x / 31)).toFixed(1) : 0, target: 50,
+        load: working ? +(118 + 10 * Math.sin(demo.x / 31)).toFixed(1) : 0, mode: 'auto' },
+      cleaners: { unit: 'percent', stages: [{ v: 40, t: 40 }, { v: working ? +(50 + 6 * Math.sin(s / 6)).toFixed(0) : 0, t: 50 }, { v: 30, t: 30 }] },
+      closers: { unit: 'percent', stages: [{ v: demo.seedSet.closing, t: demo.seedSet.closing }, { v: working ? 38 : 0, t: 40 }] },
+      vacuum: { target: 3.7, readings: [working ? +(3.7 + 0.04 * Math.sin(s / 3)).toFixed(2) : 0, working ? +(3.68 + 0.04 * Math.cos(s / 4)).toFixed(2) : 0] },
+      fastStart: { available: true, active: !!demo.fastStart },
+    },
   };
 }
 

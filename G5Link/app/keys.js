@@ -91,6 +91,13 @@
       state: d => { const sd = (d.implements || []).find(i => i.seeder).seeder;
         return { value: window.G5Seeder ? G5Seeder.rateText(sd, sd.rate) : fmt(sd.rate, 0) }; },
       tap: () => window.G5Seeder && G5Seeder.open() },
+    { id: 'faststart', app: 'Application', label: 'FAST START', value: true, nostrip: true,
+      help: 'Fast Start: primes the planter meters so seed drops from the first metre after a stop. Needs a planter that reports Fast Start.',
+      avail: d => !!(d.implements || []).find(i => i.seeder && i.seeder.planter && i.seeder.planter.fastStart),
+      state: d => { const f = (d.implements || []).find(i => i.seeder && i.seeder.planter && i.seeder.planter.fastStart).seeder.planter.fastStart;
+        return { value: f.active ? 'On' : f.available ? 'Off' : 'N/A', on: !!f.active }; },
+      tap: (b, d) => { const imp = (d.implements || []).find(i => i.seeder && i.seeder.planter && i.seeder.planter.fastStart);
+        if (imp && imp.seeder.planter.fastStart.available) send('seederFastStart', imp.seeder.planter.fastStart.active ? 0 : 1, 0, b); } },
     { id: 'rate', app: 'Application', label: 'RATE', value: true, nostrip: true, help: 'Rate Controller: Auto, manual rate and prescriptions. The key shows the rate.',
       avail: d => !!d.rate,
       state: d => { const r = d.rate; const val = r.rxActive && r.rxRate !== undefined ? fmt(r.rxRate, 2) + '×' : r.system === 'sf' ? fmt(r.value, 2) + '×' : fmt(r.value, 0);
@@ -110,7 +117,7 @@
   const BY_ID = Object.fromEntries(KEYS.map(k => [k.id, k]));
   const APPS = ['Tractor', 'Work', 'Guidance', 'Harvest', 'Application', 'System'];
   const FIXED = ['engine', 'cruise', 'hitch', 'turnon', 'work', 'setup'];
-  const EXTRA = ['autotrac', 'seedrate', 'rate', 'headland', 'autospeed', 'graincart', 'pipe', 'fold', 'worklights', 'beacon', 'hazard', 'lights'];
+  const EXTRA = ['autotrac', 'seedrate', 'faststart', 'rate', 'headland', 'autospeed', 'graincart', 'pipe', 'fold', 'worklights', 'beacon', 'hazard', 'lights'];
   const EXTRA_SLOTS = 4;
 
   // ---------------------------------------------------------------- bars (settings.skBars)

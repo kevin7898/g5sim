@@ -414,33 +414,7 @@
         </div>
       </section>
 
-      <!-- Run page: stock and provider-backed seeders -->
-      <section class="page" data-name="Planter">
-        <div class="page-grid machine-split">
-          <div class="module">
-            <div class="mod-title" id="plTitle">Planter</div>
-            <div class="tiles t4 compact" id="plTiles"></div>
-            <div class="mod-lower pl-lower">
-              <div class="lower-col">
-                <div class="lower-head"><span>Row Details</span><span class="pl-legend"><i class="ok"></i>±5%<i class="mid"></i>±10%<i class="bad"></i>more<i class="auto"></i>auto off<i class="off"></i>off</span></div>
-                <div class="pl-rows" id="plRows"></div>
-                <div class="machine-readings" id="plLaneDetail" aria-live="polite"></div>
-              </div>
-            </div>
-          </div>
-          <div class="side machine-side">
-            <div class="machine-map" data-shared-map></div>
-            <div class="module side-mod">
-              <div class="mod-title" id="plSectionTitle">Seed Monitor &amp; Section Control</div>
-              <div class="machine-planter-status">
-                <div class="side-body compact" id="plMonitor"></div>
-                <div id="plSectionHome"><div class="side-body compact" id="plSection"></div></div>
-              </div>
-              <details class="machine-diagnostics"><summary id="plSoilTitle">Soil observations</summary><div id="plSoil"></div></details>
-            </div>
-          </div>
-        </div>
-      </section>
+      <!-- Planting run pages (Planter Overview, Summaries, Details) are built by modules.js -->
 
       <section class="page" data-name="Section Control">
         <div class="page-grid machine-split">
@@ -805,6 +779,7 @@
 </div>
 <script src="shared.js"></script>
 <script src="run-page-model.js"></script>
+<script src="modules.js"></script>
 <script src="app.js"></script>
 <script src="layers.js"></script>
 <script src="boundary.js"></script>

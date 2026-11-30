@@ -147,5 +147,6 @@
       render();
     },
     rateText: (sd, v) => rateText(sd, v), unit: sd => unit(sd),
+    presets(crop) { if (!W.loaded && !W.loading) { W.loading = true; loadRates(); } return (W.rates[crop] || [null, null, null, null, null]).slice(0, 5); },
   };
 })();

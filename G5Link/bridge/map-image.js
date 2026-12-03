@@ -51,10 +51,10 @@ function alphaBlock(buf, o, out) {
   for (let i = 8; i < 16; i++) { out[i] = pal[hi & 7]; hi >>= 3; }
 }
 
-// Returns { width, height, rgba } for the first mip level, or throws with a readable reason.
-function decodeDds(buf) {
+// The DDS header: { width, height, format, offset, mips }, or throws with a readable reason.
+function ddsInfo(buf) {
   if (buf.length < 128 || buf.toString('latin1', 0, 4) !== 'DDS ') throw new Error('not a DDS file');
-  const height = buf.readUInt32LE(12), width = buf.readUInt32LE(16);
+  const height = buf.readUInt32LE(12), width = buf.readUInt32LE(16), mips = Math.max(1, buf.readUInt32LE(28));
   const pfFlags = buf.readUInt32LE(80), fourCC = buf.toString('latin1', 84, 88);
   let offset = 128, format = null;
   if (pfFlags & 4) {
@@ -71,41 +71,64 @@ function decodeDds(buf) {
     // uncompressed: find where red sits from the channel masks
     format = buf.readUInt32LE(92) === 0xff ? 'rgba' : 'bgra';
   } else throw new Error('DDS pixel format is not supported');
-  if (!width || !height || width > 16384 || height > 16384) throw new Error(`DDS size ${width}x${height} is not supported`);
+  if (!width || !height || width > 32768 || height > 32768) throw new Error(`DDS size ${width}x${height} is not supported`);
+  return { width, height, format, offset, mips };
+}
 
-  const rgba = Buffer.alloc(width * height * 4);
-  if (format === 'rgba' || format === 'bgra') {
-    const need = offset + width * height * 4;
-    if (buf.length < need) throw new Error('DDS file is cut short');
-    for (let i = 0, o = offset; i < width * height; i++, o += 4) {
-      const p = i * 4;
-      if (format === 'rgba') { rgba[p] = buf[o]; rgba[p + 2] = buf[o + 2]; } else { rgba[p] = buf[o + 2]; rgba[p + 2] = buf[o]; }
+const levelSize = (info, level) => [Math.max(1, info.width >> level), Math.max(1, info.height >> level)];
+function levelBytes(info, w, h) {
+  if (info.format === 'rgba' || info.format === 'bgra') return w * h * 4;
+  return Math.ceil(w / 4) * Math.ceil(h / 4) * (info.format === 'bc1' ? 8 : 16);
+}
+function levelOffset(info, level) {
+  let o = info.offset;
+  for (let l = 0; l < level; l++) { const [w, h] = levelSize(info, l); o += levelBytes(info, w, h); }
+  return o;
+}
+
+// Decodes the part [x0, y0, w, h] of one mip level into { width: w, height: h, rgba } (only the blocks it needs,
+// so a 16384 px overview never becomes a 1 GB buffer).
+function decodeRegion(buf, info, level, x0, y0, w, h) {
+  const [W, H] = levelSize(info, level), base = levelOffset(info, level);
+  if (buf.length < base + levelBytes(info, W, H)) throw new Error('DDS file is cut short');
+  x0 = Math.max(0, Math.min(W - 1, x0)); y0 = Math.max(0, Math.min(H - 1, y0));
+  w = Math.max(1, Math.min(W - x0, w)); h = Math.max(1, Math.min(H - y0, h));
+  const rgba = Buffer.alloc(w * h * 4), fmt = info.format;
+  if (fmt === 'rgba' || fmt === 'bgra') {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const o = base + ((y0 + y) * W + x0 + x) * 4, p = (y * w + x) * 4;
+      if (fmt === 'rgba') { rgba[p] = buf[o]; rgba[p + 2] = buf[o + 2]; } else { rgba[p] = buf[o + 2]; rgba[p + 2] = buf[o]; }
       rgba[p + 1] = buf[o + 1]; rgba[p + 3] = buf[o + 3];
     }
-    return { width, height, rgba };
+    return { width: w, height: h, rgba };
   }
-  const bw = Math.ceil(width / 4), bh = Math.ceil(height / 4), blockBytes = format === 'bc1' ? 8 : 16;
-  if (buf.length < offset + bw * bh * blockBytes) throw new Error('DDS file is cut short');
+  const bw = Math.ceil(W / 4), blockBytes = fmt === 'bc1' ? 8 : 16;
   const colors = new Array(16), alphas = new Array(16);
-  let o = offset;
-  for (let by = 0; by < bh; by++) {
-    for (let bx = 0; bx < bw; bx++, o += blockBytes) {
-      if (format === 'bc1') colorBlock(buf, o, colors, true);
+  for (let by = y0 >> 2; by <= (y0 + h - 1) >> 2; by++) {
+    for (let bx = x0 >> 2; bx <= (x0 + w - 1) >> 2; bx++) {
+      const o = base + (by * bw + bx) * blockBytes;
+      if (fmt === 'bc1') colorBlock(buf, o, colors, true);
       else {
         colorBlock(buf, o + 8, colors, false);
-        if (format === 'bc3') alphaBlock(buf, o, alphas);
+        if (fmt === 'bc3') alphaBlock(buf, o, alphas);
         else for (let i = 0; i < 16; i++) { const v = (buf[o + (i >> 1)] >> ((i & 1) * 4)) & 15; alphas[i] = v * 17; }
       }
       for (let i = 0; i < 16; i++) {
-        const x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
-        if (x >= width || y >= height) continue;
-        const p = (y * width + x) * 4, c = colors[i];
+        const x = bx * 4 + (i & 3) - x0, y = by * 4 + (i >> 2) - y0;
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const p = (y * w + x) * 4, c = colors[i];
         rgba[p] = c[0]; rgba[p + 1] = c[1]; rgba[p + 2] = c[2];
-        rgba[p + 3] = format === 'bc1' ? c[3] : alphas[i];
+        rgba[p + 3] = fmt === 'bc1' ? c[3] : alphas[i];
       }
     }
   }
-  return { width, height, rgba };
+  return { width: w, height: h, rgba };
+}
+
+// Returns { width, height, rgba } for the whole first mip level, or throws with a readable reason.
+function decodeDds(buf) {
+  const info = ddsInfo(buf);
+  return decodeRegion(buf, info, 0, 0, 0, info.width, info.height);
 }
 
 // ---------------------------------------------------------------- PNG (RGB, Paeth filter)
@@ -146,8 +169,8 @@ function encodePng(width, height, rgb) {
 
 // Crop [x0, y0, cw, ch] out of an RGBA image and shrink it by a whole factor so no side passes MAX_SIDE.
 // Transparent pixels (BC1 punch-through) come out as the display's ground colour.
-function cropToRgb(img, x0, y0, cw, ch) {
-  const k = Math.max(1, Math.ceil(Math.max(cw, ch) / MAX_SIDE));
+function cropToRgb(img, x0, y0, cw, ch, maxSide = MAX_SIDE) {
+  const k = Math.max(1, Math.ceil(Math.max(cw, ch) / maxSide));
   const w = Math.max(1, Math.floor(cw / k)), h = Math.max(1, Math.floor(ch / k));
   const rgb = Buffer.alloc(w * h * 3), n = k * k, ground = [75, 74, 67];
   for (let y = 0; y < h; y++) {
@@ -168,27 +191,35 @@ function cropToRgb(img, x0, y0, cw, ch) {
 }
 
 // ---------------------------------------------------------------- zip (read one entry)
+// Reads only the zip's directory and the one entry (map zips run to hundreds of MB).
 function readZipEntry(zipPath, entryName) {
-  const buf = fs.readFileSync(zipPath);
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error(`${path.basename(zipPath)} is not a zip file`);
-  const count = buf.readUInt16LE(eocd + 10);
-  let p = buf.readUInt32LE(eocd + 16);
-  const want = entryName.replace(/\\/g, '/').toLowerCase();
-  for (let i = 0; i < count && buf.readUInt32LE(p) === 0x02014b50; i++) {
-    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20);
-    const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32);
-    const local = buf.readUInt32LE(p + 42), name = buf.toString('utf8', p + 46, p + 46 + nlen);
-    if (name.toLowerCase() === want) {
-      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28), data = buf.subarray(start, start + csize);
-      if (method === 0) return Buffer.from(data);
-      if (method === 8) return zlib.inflateRawSync(data);
-      throw new Error(`zip method ${method} is not supported`);
+  const fd = fs.openSync(zipPath, 'r');
+  try {
+    const size = fs.fstatSync(fd).size;
+    const read = (pos, len) => { const b = Buffer.alloc(len); fs.readSync(fd, b, 0, len, pos); return b; };
+    const tailLen = Math.min(size, 65557), tail = read(size - tailLen, tailLen);
+    let eocd = -1;
+    for (let i = tailLen - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error(`${path.basename(zipPath)} is not a zip file`);
+    const count = tail.readUInt16LE(eocd + 10), cdSize = tail.readUInt32LE(eocd + 12), cdPos = tail.readUInt32LE(eocd + 16);
+    if (cdPos === 0xffffffff || count === 0xffff) throw new Error(`${path.basename(zipPath)} is a zip64 file (not supported)`);
+    const cd = read(cdPos, cdSize);
+    const want = entryName.replace(/\\/g, '/').toLowerCase();
+    let p = 0;
+    for (let i = 0; i < count && p + 46 <= cd.length && cd.readUInt32LE(p) === 0x02014b50; i++) {
+      const method = cd.readUInt16LE(p + 10), csize = cd.readUInt32LE(p + 20);
+      const nlen = cd.readUInt16LE(p + 28), xlen = cd.readUInt16LE(p + 30), clen = cd.readUInt16LE(p + 32);
+      const local = cd.readUInt32LE(p + 42), name = cd.toString('utf8', p + 46, p + 46 + nlen);
+      if (name.toLowerCase() === want) {
+        const lh = read(local, 30), data = read(local + 30 + lh.readUInt16LE(26) + lh.readUInt16LE(28), csize);
+        if (method === 0) return data;
+        if (method === 8) return zlib.inflateRawSync(data);
+        throw new Error(`zip method ${method} is not supported`);
+      }
+      p += 46 + nlen + xlen + clen;
     }
-    p += 46 + nlen + xlen + clen;
-  }
-  return null;
+    return null;
+  } finally { fs.closeSync(fd); }
 }
 
 // The image the mod names, as bytes: the copy next to map.json, then the original path (a loose file, the .dds
@@ -221,8 +252,8 @@ function readSource(meta, dir) {
 // ---------------------------------------------------------------- the store
 class MapImage {
   // dir: the mod's modSettings/FS25_G5Link folder. file/size: a fixed image for the demo (--map-image).
-  constructor({ dir, file = null, size = 2048, log = () => {} }) {
-    this.dir = dir; this.file = file; this.size = size; this.log = log;
+  constructor({ dir, file = null, size = 2048, maxSide = MAX_SIDE, log = () => {} }) {
+    this.dir = dir; this.file = file; this.size = size; this.maxSide = maxSide; this.log = log;
     this.key = null; this.result = null; this.checked = 0;
   }
 
@@ -254,22 +285,28 @@ class MapImage {
     try {
       const started = Date.now();
       const { bytes, from } = readSource(meta, this.dir);
-      let img;
-      if (bytes.toString('latin1', 0, 4) === 'DDS ') img = decodeDds(bytes);
-      else if (bytes.readUInt32BE(0) === 0x89504e47) return this.passPng(base, meta, bytes);
-      else throw new Error('the overview image is neither DDS nor PNG');
+      if (bytes.readUInt32BE(0) === 0x89504e47) return this.passPng(base, meta, bytes);
+      if (bytes.toString('latin1', 0, 4) !== 'DDS ') throw new Error('the overview image is neither DDS nor PNG');
+      const dds = ddsInfo(bytes);
       // the map is the middle part of the image: scale 0.5, offset 0.25 on FS25 (from the game's IngameMap)
       const scale = Number(meta.imageScale) > 0 ? Number(meta.imageScale) : 0.5;
       const offX = Number.isFinite(Number(meta.imageOffsetX)) ? Number(meta.imageOffsetX) : 0.25;
       const offZ = Number.isFinite(Number(meta.imageOffsetZ)) ? Number(meta.imageOffsetZ) : offX;
-      const x0 = Math.round(offX * img.width), y0 = Math.round(offZ * img.height);
-      const cw = Math.max(1, Math.min(img.width - x0, Math.round(scale * img.width)));
-      const ch = Math.max(1, Math.min(img.height - y0, Math.round(scale * img.height)));
-      const out = cropToRgb(img, x0, y0, cw, ch);
+      // the smallest mip level whose map area still fills the output (a 16384 px overview: level 1, 4096 px)
+      const want = Math.min(this.maxSide, Math.round(scale * Math.max(dds.width, dds.height)));
+      let level = 0;
+      while (level + 1 < dds.mips && Math.round(scale * Math.max(...levelSize(dds, level + 1))) >= want) level++;
+      const [LW, LH] = levelSize(dds, level);
+      const x0 = Math.round(offX * LW), y0 = Math.round(offZ * LH);
+      const cw = Math.max(1, Math.min(LW - x0, Math.round(scale * LW)));
+      const ch = Math.max(1, Math.min(LH - y0, Math.round(scale * LH)));
+      const region = decodeRegion(bytes, dds, level, x0, y0, cw, ch);
+      const img = { width: dds.width, sourceLevel: level };
+      const out = cropToRgb(region, 0, 0, region.width, region.height, this.maxSide);
       const png = encodePng(out.width, out.height, out.rgb);
       this.png = png;
       const rev = crc32(png).toString(16);
-      this.log(`map image: ${meta.title || 'map'} ${img.width}px from ${from === 'copy' ? 'the mod\'s copy' : from} -> ${out.width}x${out.height} PNG `
+      this.log(`map image: ${meta.title || 'map'} ${img.width}px (mip ${img.sourceLevel}) from ${from === 'copy' ? 'the mod\'s copy' : from} -> ${out.width}x${out.height} PNG `
         + `(${(png.length / 1048576).toFixed(1)} MB, ${Date.now() - started} ms)`);
       return { ...base, available: true, rev, pixels: [out.width, out.height],
         // world rectangle the PNG covers (x right, z down = north up, as the game's map)
@@ -298,4 +335,4 @@ class MapImage {
   image() { const r = this.refresh(); return r.available ? this.png : null; }
 }
 
-module.exports = { MapImage, decodeDds, encodePng, readZipEntry, cropToRgb, crc32 };
+module.exports = { MapImage, decodeDds, ddsInfo, decodeRegion, encodePng, readZipEntry, cropToRgb, crc32 };

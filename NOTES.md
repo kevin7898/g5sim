@@ -439,6 +439,11 @@ the hydraulics mod's own `API.md` should match it. Neither mod lists the other i
   `<mods>/<mod>.zip`), decodes BC1/BC2/BC3 (and DX10 forms, 32-bit), crops the map area and serves a PNG (mapUS:
   2048 px, 3.3 MB, ~0.9 s once). `/api/map-image` (info, rev) and `/api/map-image.png?rev=` (cached for good).
   `--map-image <file> [--map-size 2048]` shows an image behind the demo.
+- Big maps: Sharon Finley 64X (16384 m) has a 16384 px DXT1 overview with mips (179 MB, in a 434 MB zip). The bridge
+  decodes only the map area of the smallest mip level that fills the 4096 px output (level 1 here), and reads only
+  the zip's directory and that entry: 2.6 s, ~420 MB peak, a 20 MB PNG at 4 m/px (blurry at the closest zooms).
+  Checked: the co-op placeables land on the map's own "CHS - Finley" marker. The mod's copyFile copies all 179 MB
+  at every load.
 - Display: Select Map View has a Satellite Layer tab (Satellite / No Satellite, as on the real G5); drawn under the
   Guidance map in the overhead view only (a 2D canvas can't draw an image in perspective). Ops Center map: drawn
   under the fields, toggled by the layers button in the map tools (`settings.opsSatellite`).

@@ -148,6 +148,24 @@ const overview = solidDds(16, 16, 'DXT1', (bx, by) => (bx >= 1 && bx <= 2 && by 
   eq(info.worldHeight, 2048, 'height defaults to the width');
 }
 
+// ---- a big overview (a 64x map's 16384 px DDS): the smallest mip level that still fills the output is decoded
+{
+  const dir = path.join(tmp, 'mips');
+  fs.mkdirSync(dir);
+  // 32 px level 0 (red) + 16 px level 1 (green) + 8 px level 2 (blue); the output may be 8 px
+  const l0 = solidDds(32, 32, 'DXT1', () => [255, 0, 0]).subarray(128);
+  const l1 = solidDds(16, 16, 'DXT1', () => [0, 255, 0]).subarray(128);
+  const l2 = solidDds(8, 8, 'DXT1', () => [0, 0, 255]).subarray(128);
+  const head = ddsHeader(32, 32, 'DXT1'); head.writeUInt32LE(3, 28);
+  fs.writeFileSync(path.join(dir, 'map-overview-big.dds'), Buffer.concat([head, l0, l1, l2]));
+  fs.writeFileSync(path.join(dir, 'map.json'), JSON.stringify({ width: 16384, copy: 'map-overview-big.dds' }));
+  const m = new MapImage({ dir, maxSide: 8 }), info = m.info(), png = readPng(m.image());
+  check(info.available, 'a mipmapped overview decodes: ' + info.reason);
+  eq(`${png.w}x${png.h}`, '8x8', 'the output keeps to the size limit');
+  eq(png.at(3, 3).join(), '0,255,0', 'level 1 is used (its map area is 8 px, enough for the output)');
+  eq(new MapImage({ dir, maxSide: 64 }).info().pixels.join(), '16,16', 'with room, level 0 is used at full detail');
+}
+
 // ---- nothing to show
 {
   const dir = path.join(tmp, 'none');

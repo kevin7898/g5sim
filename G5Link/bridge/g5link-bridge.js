@@ -15,6 +15,7 @@
 //   node g5link-bridge.js --demo hydraulics  fake 8R 410 + folding planter with Realistic Hydraulics SCVs and EPG
 //   node g5link-bridge.js --demo --demo-speed 8   run the demo 8x faster (to see maps fill quickly)
 //   node g5link-bridge.js --dir <folder>  custom modSettings/FS25_G5Link folder
+//   node g5link-bridge.js --demo --map-image <overview.dds> [--map-size 2048]  show a map image behind the demo
 //   node g5link-bridge.js --port 8765
 
 'use strict';
@@ -62,6 +63,11 @@ const { CoverageStore, operationId } = require('./coverage.js');
 const { FieldStore } = require('./fields.js');
 const { BoundaryRecorder } = require('./boundary-recorder.js');
 const { HeadlandLink } = require('./headland.js');
+const { MapImage } = require('./map-image.js');
+// the in-game map image: from the mod's map.json, or a fixed file for the demo (--map-image <overview.dds|png>)
+const MAP_IMAGE_FILE = typeof opt('map-image', false) === 'string' ? opt('map-image') : null;
+const mapImage = new MapImage({ dir: DIR, file: MAP_IMAGE_FILE, size: Number(opt('map-size', 2048)) || 2048,
+  log: m => console.log(m) });
 let headlandLink = null;
 const headland = () => headlandLink || (headlandLink = new HeadlandLink({ dir: DIR, write: !DEMO }));
 
@@ -1458,6 +1464,17 @@ const server = http.createServer((req, res) => {
       });
     }
     return json(404, { error: 'unknown route' });
+  }
+  // in-game map image (map-image.js): info, then the PNG (cached by the browser per revision)
+  if (req.url === '/api/map-image' || req.url.startsWith('/api/map-image?')) {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(mapImage.info()));
+    return;
+  }
+  if (req.url.startsWith('/api/map-image.png')) {
+    const png = mapImage.image();
+    if (!png) { res.writeHead(404).end('No map image'); return; }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'public, max-age=31536000, immutable' }).end(png);
+    return;
   }
   if (req.url.startsWith('/api/map/')) {
     const u = new URL(req.url, 'http://x');

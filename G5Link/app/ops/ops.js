@@ -329,6 +329,15 @@ function draw() {
   const s = size();
   if (!s.w || !s.h) return;
   ctx.fillStyle = '#4b4a43'; ctx.fillRect(0, 0, s.w, s.h);
+  if (satelliteOn() && window.G5MapImage && G5MapImage.current()) {
+    const k = V.ppm * s.dpr;
+    ctx.save();
+    ctx.setTransform(k, 0, 0, k, s.w / 2 - V.cx * k, s.h / 2 - V.cz * k);   // world metres -> canvas pixels (north up)
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.85;
+    G5MapImage.draw(ctx);
+    ctx.restore();
+  }
   const sm = S.summary;
   if (!sm) return;
   // light grid every 100 m (50 m when zoomed in)
@@ -475,6 +484,17 @@ canvas.addEventListener('wheel', e => {
 $('zoomIn').onclick = () => { V.ppm = Math.min(20, V.ppm * 1.4); requestDraw(); };
 $('zoomOut').onclick = () => { V.ppm = Math.max(0.05, V.ppm / 1.4); requestDraw(); };
 $('zoomFit').onclick = () => { if (S.page === 'field' && S.detail) fitField(); else fitAll(); };
+// Satellite: the in-game map image (../map-image.js) under the map; on unless turned off here
+const satelliteOn = () => settings.opsSatellite !== false;
+function paintSatellite() {
+  const mi = window.G5MapImage && G5MapImage.info(), b = $('satellite');
+  b.setAttribute('aria-pressed', String(satelliteOn()));
+  b.classList.toggle('on', satelliteOn());
+  b.title = mi && !mi.available ? `Satellite: no in-game map image (${mi.reason || 'not available'})` : 'Satellite (in-game map)';
+}
+$('satellite').onclick = () => { settings.opsSatellite = !satelliteOn(); saveSettings(); paintSatellite(); requestDraw(); };
+if (window.G5MapImage) G5MapImage.onChange(() => { paintSatellite(); requestDraw(); });
+paintSatellite();
 $('locate').onclick = () => {
   const m = (S.summary && S.summary.equipment || []).find(e => e.inUse) || (S.summary && S.summary.here);
   if (m) { V.cx = m.x; V.cz = m.z; V.ppm = Math.max(V.ppm, 1.2); requestDraw(); } else toast('No machine in use.');

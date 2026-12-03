@@ -650,6 +650,18 @@
       ctx.stroke(); ctx.setLineDash([]);
     }
 
+    // Satellite Layer: the in-game map image (map-image.js) under everything, overhead view only (a canvas can't
+    // draw an image in perspective)
+    if (G.view === '2d' && window.G5MapImage && window.G5Layers && G5Layers.satellite() && G5MapImage.current()) {
+      const o = P(0, 0), ex = P(1, 0), ez = P(0, 1);
+      ctx.save();
+      ctx.setTransform(ex.x - o.x, ex.y - o.y, ez.x - o.x, ez.y - o.y, o.x, o.y);   // world metres -> canvas pixels
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = 0.9;
+      G5MapImage.draw(ctx);
+      ctx.restore();
+    }
+
     // ground grid for a sense of motion (every 20 m, world aligned)
     ctx.globalAlpha = 0.18;
     const gs = viewR > 1500 ? 200 : viewR > 700 ? 100 : 20, gn = Math.min(40, Math.ceil(viewR * 2 / gs));

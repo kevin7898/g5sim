@@ -2223,6 +2223,60 @@ do
 end
 
 ---------------------------------------------------------------------------
+-- Map image: map.json and the copied overview (copyFile, getAppBasePath, IngameMap extension)
+---------------------------------------------------------------------------
+do
+    local dir = newScenario("map_image", {})
+    createFolder(dir)
+    local copies = {}
+    function copyFile(src, dst, overwrite)
+        assert(type(src) == "string" and type(dst) == "string", "copyFile needs two paths")
+        copies[#copies + 1] = {src = src, dst = dst, overwrite = overwrite}
+        if string.find(src, "missing", 1, true) then return false end
+        writeFile(dst, "DDS fake")
+        return true
+    end
+    function getAppBasePath() return "D:/Games/Farming Simulator 25/" end
+    local ingameMap = {mapExtensionScaleFactor = 0.5, mapExtensionOffsetX = 0.25, mapExtensionOffsetZ = 0.25}
+    g_currentMission.mapImageFilename = "data/maps/mapUS/textures/ui/overview.png"
+    g_currentMission.mapWidth, g_currentMission.mapHeight, g_currentMission.terrainSize = 2048, 2048, 2048
+    g_currentMission.getIngameMap = function(self) return ingameMap end
+    g_currentMission.missionInfo = {savegameDirectory = "/profile/savegame4", mapId = "MapUS", mapTitle = "Riverbend Springs"}
+    mod:loadMap("test")
+    local text = readFile(dir .. "map.json") or ""
+    check(text ~= "", "loadMap writes map.json")
+    eq(copies[1] and copies[1].src, "data/maps/mapUS/textures/ui/overview.dds", "the .dds the engine loads is copied, not the .png name")
+    eq(copies[1] and copies[1].dst, dir .. "map-overview-MapUS.dds", "the copy is named per map")
+    check(fileExists(dir .. "map-overview-MapUS.dds"), "the copy is next to map.json")
+    check(string.find(text, '"copy":"map-overview-MapUS.dds"', 1, true) ~= nil, "map.json names the copy")
+    check(string.find(text, '"width":2048', 1, true) ~= nil and string.find(text, '"height":2048', 1, true) ~= nil, "map.json has the map size")
+    check(string.find(text, '"imageScale":0.5', 1, true) ~= nil and string.find(text, '"imageOffsetX":0.25', 1, true) ~= nil, "map.json has the image extension")
+    check(string.find(text, '"appBase":"D:/Games/Farming Simulator 25/"', 1, true) ~= nil, "map.json has the game folder")
+    check(string.find(text, '"title":"Riverbend Springs"', 1, true) ~= nil, "map.json has the map title")
+
+    -- a mod map whose copy fails: no "copy", the original path stays for the bridge to try
+    copies = {}
+    g_currentMission.mapImageFilename = "C:/mods/FS25_missing/overview.dds"
+    g_currentMission.missionInfo.mapId = "FS25_missing.Map"
+    mod:writeMapInfo()
+    text = readFile(dir .. "map.json") or ""
+    eq(copies[1] and copies[1].src, "C:/mods/FS25_missing/overview.dds", "a .dds name is copied as is")
+    check(string.find(text, '"copy"', 1, true) == nil, "a failed copy is not named in map.json")
+    check(string.find(text, '"image":"C:/mods/FS25_missing/overview.dds"', 1, true) ~= nil, "map.json keeps the original image path")
+
+    -- no copyFile, no IngameMap, no image: still a map.json with the size, and no error
+    copyFile, getAppBasePath = nil, nil
+    g_currentMission.getIngameMap = function() error("no hud") end
+    g_currentMission.mapImageFilename = nil
+    g_currentMission.mapWidth, g_currentMission.mapHeight = nil, nil
+    g_currentMission.terrainSize = 4096
+    local ok = pcall(mod.writeMapInfo, mod)
+    check(ok, "writeMapInfo survives a missing engine API")
+    text = readFile(dir .. "map.json") or ""
+    check(string.find(text, '"width":4096', 1, true) ~= nil, "without mapWidth the terrain size is used")
+end
+
+---------------------------------------------------------------------------
 -- JSON encoder samples for check_output.js
 ---------------------------------------------------------------------------
 do

@@ -136,6 +136,11 @@ function G5Link:loadMap(name)
         end
     end
 
+    local mapOk, mapErr = pcall(self.writeMapInfo, self)
+    if not mapOk then
+        print("G5Link: map image info failed: " .. tostring(mapErr))
+    end
+
     print(string.format("G5Link %s: writing telemetry to %s", G5Link.VERSION, self.telemetryPath))
 end
 
@@ -1950,6 +1955,51 @@ function G5Link:writeTextFile(path, text)
     fileWrite(file, text)
     delete(file)
     return true
+end
+
+-- map.json: the map's overview image (map.xml <map imageFilename>, the picture behind the game's map screen) for
+-- the display's Satellite Layer. Mission00 keeps it as mapImageFilename with the map size (mapWidth/mapHeight).
+-- copyFile reads through mod zips and game archives, so the bridge gets a plain DDS next to map.json; if the copy
+-- fails the bridge tries the original path itself (appBase for base-game "data/..." paths, or the mod zip).
+-- The copy is named per map, so a failed copy never leaves another map's picture in place.
+local function mapFileKey(s)
+    return (string.gsub(tostring(s or "map"), "[^%w_%-]", "_"))
+end
+
+function G5Link:writeMapInfo()
+    local mission = g_currentMission
+    if mission == nil then return end
+    local info = mission.missionInfo
+    local image = mission.mapImageFilename
+    local size = mission.terrainSize
+    local out = {
+        mapId = info ~= nil and info.mapId or nil,
+        title = info ~= nil and info.mapTitle or nil,
+        width = tonumber(mission.mapWidth) or size,
+        height = tonumber(mission.mapHeight) or size,
+        terrainSize = size,
+        image = type(image) == "string" and image or nil,
+        appBase = type(getAppBasePath) == "function" and getAppBasePath() or nil,
+    }
+    -- the game draws the map in the middle of the image (IngameMap mapExtensionScaleFactor 0.5, offset 0.25)
+    local okMap, ingameMap = pcall(function() return mission:getIngameMap() end)
+    if okMap and type(ingameMap) == "table" then
+        out.imageScale = tonumber(ingameMap.mapExtensionScaleFactor)
+        out.imageOffsetX = tonumber(ingameMap.mapExtensionOffsetX)
+        out.imageOffsetZ = tonumber(ingameMap.mapExtensionOffsetZ)
+    end
+    if out.image ~= nil and type(copyFile) == "function" then
+        local name = "map-overview-" .. mapFileKey(out.mapId) .. ".dds"
+        -- the engine loads the .dds when a map names a .png
+        local source = string.gsub(out.image, "%.[pP][nN][gG]$", ".dds")
+        local okCopy, err = pcall(copyFile, source, self.dir .. name, true)
+        if okCopy and (type(fileExists) ~= "function" or fileExists(self.dir .. name)) then
+            out.copy = name
+        else
+            print("G5Link: could not copy the map image " .. tostring(source) .. (okCopy and "" or ": " .. tostring(err)))
+        end
+    end
+    self:writeTextFile(self.dir .. "map.json", G5Json.encode(out))
 end
 
 function G5Link:writeProviders(vehicle)

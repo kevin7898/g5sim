@@ -7,7 +7,7 @@
 // for more than one; value layers use a 10-step legend set from the data; maps are per operation.
 
 (function () {
-  const M = Object.assign({ op: 'auto', layer: 'coverage', legend: true }, settings.map || {});
+  const M = Object.assign({ op: 'auto', layer: 'coverage', legend: true, satellite: true }, settings.map || {});
   settings.map = M;
   const save = () => { settings.map = M; saveSettings(); };
   let legendOpen = false;   // the legend panel (closed to its list button, like the G5)
@@ -446,7 +446,7 @@
   // ---------------------------------------------------------------- Select Map View window
   let draft = null, tab = 'op';
   function openSelect() {
-    draft = { op: M.op, layer: M.layer, legend: M.legend };
+    draft = { op: M.op, layer: M.layer, legend: M.legend, satellite: M.satellite };
     tab = 'op';
     refreshOps().then(renderSelect);
     renderSelect();
@@ -463,7 +463,10 @@
     if (!layers.some(L => L.id === draft.layer)) draft.layer = 'coverage';
     const opTitle = draft.op === 'auto' ? 'Current Operation' : (S.ops.find(o => o.id === draft.op) || {}).title || '---';
     const L = layers.find(x => x.id === draft.layer) || LAYERS[0];
-    const tabs = [['op', 'Operation', opTitle], ['layer', 'Primary Layer', L.label(meta)], ['legend', 'Map Legend', draft.legend ? 'Shown' : 'Hidden']];
+    // Satellite Layer: the in-game map image (map-image.js) under the map, in place of the G5's satellite imagery
+    const mi = window.G5MapImage ? G5MapImage.info() : null, satOk = !!(mi && mi.available);
+    const tabs = [['op', 'Operation', opTitle], ['layer', 'Primary Layer', L.label(meta)], ['legend', 'Map Legend', draft.legend ? 'Shown' : 'Hidden'],
+      ['satellite', 'Satellite Layer', !satOk ? 'Not Available' : draft.satellite ? 'Satellite' : 'No Satellite']];
     setHtml($('smvTabs'), tabs.map(([id, t, v]) => `<button class="smv-tab ${tab === id ? 'on' : ''}" data-tab="${id}"><b>${t}</b><span>${esc(v)}</span></button>`).join(''));
     let items;
     if (tab === 'op') {
@@ -471,6 +474,10 @@
         .map(([id, t, sub]) => `<button class="smv-item ${draft.op === id ? 'on' : ''}" data-op="${esc(id)}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`);
     } else if (tab === 'layer') {
       items = layers.map(x => `<button class="smv-item ${draft.layer === x.id ? 'on' : ''}" data-layer="${x.id}"><b>${esc(x.label(meta))}</b></button>`);
+    } else if (tab === 'satellite') {
+      items = [['1', 'Satellite', satOk ? `In-game map${mi.title ? ': ' + mi.title : ''}` : ''], ['0', 'No Satellite', '']]
+        .map(([v, t, sub]) => `<button class="smv-item ${(draft.satellite ? '1' : '0') === v ? 'on' : ''}" data-satellite="${v}"><b>${esc(t)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</button>`);
+      if (!satOk) items.push(`<p class="hint">${esc(mi && mi.reason ? 'No in-game map image: ' + mi.reason : 'Waiting for the bridge.')}</p>`);
     } else {
       items = [['1', 'Show Map Legend'], ['0', 'Hide Map Legend']]
         .map(([v, t]) => `<button class="smv-item ${(draft.legend ? '1' : '0') === v ? 'on' : ''}" data-legend="${v}"><b>${t}</b></button>`);
@@ -482,7 +489,8 @@
     const b = e.target.closest('button'); if (!b || !draft) return;
     if (b.dataset.op !== undefined) { draft.op = b.dataset.op; tab = 'layer'; }        // auto-advance like the G5
     else if (b.dataset.layer !== undefined) { draft.layer = b.dataset.layer; tab = 'legend'; }
-    else if (b.dataset.legend !== undefined) draft.legend = b.dataset.legend === '1';
+    else if (b.dataset.legend !== undefined) { draft.legend = b.dataset.legend === '1'; tab = 'satellite'; }
+    else if (b.dataset.satellite !== undefined) draft.satellite = b.dataset.satellite === '1';
     renderSelect();
   };
   $('smvCancel').onclick = () => { draft = null; closeWin('layerWin'); };
@@ -503,6 +511,7 @@
   }
   window.G5Layers = {
     onTelemetry, showLayer, colorOf, layer, renderLegend,
+    satellite: () => M.satellite !== false,
     frames: () => S.frames, overlap: () => S.overlap, version: () => S.version, coverageRuns, tileImages, smoothQuads, overlapShapes, TILE, CELL,
     COVER, OVER,
   };

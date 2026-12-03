@@ -503,6 +503,38 @@ the hydraulics mod's own `API.md` should match it. Neither mod lists the other i
   recorder keeps track/pass state per machine (pass ids unique across machines, passSeq) and tags fleet frames with
   m = uniqueId. Only the driven machine sets the display's current operation. latest.fleet lists working machines.
 
+## In-game map image / Satellite Layer (G5Link.lua writeMapInfo, bridge/map-image.js, app/map-image.js)
+
+- The picture behind the game's map screen: Mission00 reads map.xml `<map width height imageFilename>` into
+  `g_currentMission.mapImageFilename`, `mapWidth`, `mapHeight` (base maps name `overview.png`; the file on disk is
+  `overview.dds`, 4096 px DXT1; FDR mod maps are 4096 px DXT1/DXT5 in their zips).
+- The image covers twice the map: IngameMap draws it with `mapExtensionScaleFactor` 0.5 and `mapExtensionOffsetX/Z`
+  0.25, so the map is the middle half. Image top = world -z (north), as the game's map. Checked on mapUS: the grain
+  elevator, river restaurant and river silo positions from config/placeables.xml land on those buildings.
+- Mod: loadMap -> writeMapInfo writes `map.json` (mapId, title, width, height, terrainSize, image, appBase from
+  `getAppBasePath()`, the IngameMap extension) and `copyFile`s the .dds (the .png name swapped) to
+  `map-overview-<mapId>.dds` next to it. copyFile goes through the engine's file system, so mod zips (and maybe
+  pdlc archives) should work.
+- Bridge: map-image.js reads the copy, else the original path (appBase + "data/...", a loose file, or the entry in
+  `<mods>/<mod>.zip`), decodes BC1/BC2/BC3 (and DX10 forms, 32-bit), crops the map area and serves a PNG (mapUS:
+  2048 px, 3.3 MB, ~0.9 s once). `/api/map-image` (info, rev) and `/api/map-image.png?rev=` (cached for good).
+  `--map-image <file> [--map-size 2048]` shows an image behind the demo.
+- Big maps: Sharon Finley 64X (16384 m) has a 16384 px DXT1 overview with mips (179 MB, in a 434 MB zip). The bridge
+  reads only the zip's directory and that entry, and builds the 2048 px whole-map PNG from the smallest mip level
+  that fills it (level 2 here: 1 s, 5.3 MB, 8 m/px).
+- Full detail as tiles: past the whole-map PNG's detail the display loads 512 px tiles (`/api/map-image/tile?rev=&l=&x=&y=`;
+  level 0 = the map area at the overview's full resolution, each level halves it; cut from the matching mip, or
+  shrunk from a finer one). Sharon: levels 0 (8192 px, 2 m/px) and 1; ~35 ms and ~330 KB a tile, 400 kept in the
+  bridge, 240 in the browser, only the tiles in view, nearest the centre first. mapUS has none (2048 px is full).
+  Checked: the co-op placeables land on the map's own "CHS - Finley" marker. The mod's copyFile copies all 179 MB
+  at every load.
+- Display: Select Map View has a Satellite Layer tab (Satellite / No Satellite, as on the real G5); drawn under the
+  Guidance map in the overhead view only (a 2D canvas can't draw an image in perspective). Ops Center map: drawn
+  under the fields, toggled by the layers button in the map tools (`settings.opsSatellite`).
+- **Not yet checked in game:** that `copyFile` is allowed for mods and reads from mod zips; `getAppBasePath` and
+  `getIngameMap()` from a mod; pdlc maps (encrypted archives: only the copy can work); BC7 overviews (not decoded;
+  the reason shows in the Satellite Layer tab).
+
 ## AutoTrac and Turn Automation (scripts/Steering.lua)
 
 - Steering copies AIAutomaticSteering (LUADOC): look-ahead point in the AI root node frame, curvature 2x/(x^2+z^2),

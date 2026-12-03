@@ -16,7 +16,9 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const MAX_SIDE = 4096;          // largest PNG side served (a 4096 px overview crops to 2048)
+const MAX_SIDE = 2048;          // the whole-map PNG (a 4096 px overview crops to 2048); finer detail comes as tiles
+const TILE = 512;               // tile side (px) for the full-detail pyramid
+const TILE_CACHE = 400;         // tiles kept in memory
 
 // ---------------------------------------------------------------- DDS
 function rgb565(c) {
@@ -169,8 +171,8 @@ function encodePng(width, height, rgb) {
 
 // Crop [x0, y0, cw, ch] out of an RGBA image and shrink it by a whole factor so no side passes MAX_SIDE.
 // Transparent pixels (BC1 punch-through) come out as the display's ground colour.
-function cropToRgb(img, x0, y0, cw, ch, maxSide = MAX_SIDE) {
-  const k = Math.max(1, Math.ceil(Math.max(cw, ch) / maxSide));
+function cropToRgb(img, x0, y0, cw, ch, maxSide = MAX_SIDE, factor = 0) {
+  const k = factor || Math.max(1, Math.ceil(Math.max(cw, ch) / maxSide));
   const w = Math.max(1, Math.floor(cw / k)), h = Math.max(1, Math.floor(ch / k));
   const rgb = Buffer.alloc(w * h * 3), n = k * k, ground = [75, 74, 67];
   for (let y = 0; y < h; y++) {
@@ -255,6 +257,7 @@ class MapImage {
   constructor({ dir, file = null, size = 2048, maxSide = MAX_SIDE, log = () => {} }) {
     this.dir = dir; this.file = file; this.size = size; this.maxSide = maxSide; this.log = log;
     this.key = null; this.result = null; this.checked = 0;
+    this.dds = null; this.tiles = new Map();
   }
 
   meta() {
@@ -306,13 +309,21 @@ class MapImage {
       const png = encodePng(out.width, out.height, out.rgb);
       this.png = png;
       const rev = crc32(png).toString(16);
+      // full-detail tiles: level 0 is the map area at the overview's full resolution, each level halves it; only
+      // the levels finer than the whole-map PNG are offered (mapUS: none, its 2048 px PNG is already full detail)
+      const areaW = Math.max(1, Math.round(scale * dds.width)), areaH = Math.max(1, Math.round(scale * dds.height));
+      let levels = 0;
+      while (Math.max(areaW, areaH) / 2 ** levels > Math.max(out.width, out.height) * 1.01) levels++;
+      this.dds = { bytes, info: dds, scale, offX, offZ, areaW, areaH, levels, rev };
+      this.tiles.clear();
       this.log(`map image: ${meta.title || 'map'} ${img.width}px (mip ${img.sourceLevel}) from ${from === 'copy' ? 'the mod\'s copy' : from} -> ${out.width}x${out.height} PNG `
         + `(${(png.length / 1048576).toFixed(1)} MB, ${Date.now() - started} ms)`);
       return { ...base, available: true, rev, pixels: [out.width, out.height],
+        tiles: levels ? { size: TILE, levels, width: areaW, height: areaH } : null,
         // world rectangle the PNG covers (x right, z down = north up, as the game's map)
         x0: -W / 2, z0: -H / 2, x1: W / 2, z1: H / 2 };
     } catch (e) {
-      this.png = null;
+      this.png = null; this.dds = null; this.tiles.clear();
       this.log(`map image: ${e.message}`);
       return { ...base, available: false, reason: e.message };
     }
@@ -324,7 +335,7 @@ class MapImage {
     const offX = Number.isFinite(Number(meta.imageOffsetX)) ? Number(meta.imageOffsetX) : 0.25;
     const offZ = Number.isFinite(Number(meta.imageOffsetZ)) ? Number(meta.imageOffsetZ) : offX;
     const W = base.worldWidth, H = base.worldHeight;
-    this.png = bytes;
+    this.png = bytes; this.dds = null; this.tiles.clear();
     // image u = offX + (x / W + 0.5) * scale  ->  x at u = 0 and u = 1
     const xAt = u => ((u - offX) / scale - 0.5) * W, zAt = v => ((v - offZ) / scale - 0.5) * H;
     return { ...base, available: true, rev: crc32(bytes).toString(16), pixels: [bytes.readUInt32BE(16), bytes.readUInt32BE(20)],
@@ -333,6 +344,30 @@ class MapImage {
 
   info() { return this.refresh(); }
   image() { const r = this.refresh(); return r.available ? this.png : null; }
+
+  // One full-detail tile as a PNG, or null. level 0 = full resolution; (tx, ty) count TILE px from the map's
+  // north-west corner at that level. Cut from the matching mip level when the DDS has it, else shrunk from a finer one.
+  tile(rev, level, tx, ty) {
+    this.refresh();
+    const d = this.dds;
+    if (!d || rev !== d.rev || !(level >= 0 && level < d.levels) || !(tx >= 0 && ty >= 0)) return null;
+    const step = TILE * 2 ** level;                      // level-0 px per tile
+    if (tx * step >= d.areaW || ty * step >= d.areaH) return null;
+    const key = `${level}/${tx}/${ty}`;
+    let png = this.tiles.get(key);
+    if (png) { this.tiles.delete(key); this.tiles.set(key, png); return png; }   // LRU: move to the end
+    const mip = Math.min(level, d.info.mips - 1), k = 2 ** (level - mip);
+    const [LW, LH] = levelSize(d.info, mip), f = 2 ** mip;
+    const ax = Math.round(d.offX * LW), ay = Math.round(d.offZ * LH);
+    const aw = Math.round(d.areaW / f), ah = Math.round(d.areaH / f);
+    const x = tx * TILE * k, y = ty * TILE * k;
+    const region = decodeRegion(d.bytes, d.info, mip, ax + x, ay + y, Math.min(TILE * k, aw - x), Math.min(TILE * k, ah - y));
+    const out = cropToRgb(region, 0, 0, region.width, region.height, 0, k);
+    png = encodePng(out.width, out.height, out.rgb);
+    this.tiles.set(key, png);
+    if (this.tiles.size > TILE_CACHE) this.tiles.delete(this.tiles.keys().next().value);
+    return png;
+  }
 }
 
-module.exports = { MapImage, decodeDds, ddsInfo, decodeRegion, encodePng, readZipEntry, cropToRgb, crc32 };
+module.exports = { TILE, MapImage, decodeDds, ddsInfo, decodeRegion, encodePng, readZipEntry, cropToRgb, crc32 };

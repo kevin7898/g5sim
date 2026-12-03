@@ -1470,6 +1470,14 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(mapImage.info()));
     return;
   }
+  if (req.url.startsWith('/api/map-image/tile?')) {
+    const q = new URL(req.url, 'http://x').searchParams;
+    let png = null;
+    try { png = mapImage.tile(q.get('rev'), Number(q.get('l')), Number(q.get('x')), Number(q.get('y'))); } catch (e) { console.log('map tile: ' + e.message); }
+    if (!png) { res.writeHead(404).end('No such tile'); return; }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'public, max-age=31536000, immutable' }).end(png);
+    return;
+  }
   if (req.url.startsWith('/api/map-image.png')) {
     const png = mapImage.image();
     if (!png) { res.writeHead(404).end('No map image'); return; }

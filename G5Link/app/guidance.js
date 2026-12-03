@@ -654,11 +654,16 @@
     // draw an image in perspective)
     if (G.view === '2d' && window.G5MapImage && window.G5Layers && G5Layers.satellite() && G5MapImage.current()) {
       const o = P(0, 0), ex = P(1, 0), ez = P(0, 1);
+      const a = ex.x - o.x, b = ex.y - o.y, c = ez.x - o.x, d = ez.y - o.y, det = a * d - b * c;
+      // the world box on screen (canvas corners mapped back to the world) and metres per CSS pixel (canvas is 2x)
+      const corners = [[0, 0], [W, 0], [0, H], [W, H]].map(([u, v]) => [((u - o.x) * d - (v - o.y) * c) / det, ((v - o.y) * a - (u - o.x) * b) / det]);
+      const xs = corners.map(q => q[0]), zs = corners.map(q => q[1]);
+      const view = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), mpp: 2 / Math.hypot(a, b) };
       ctx.save();
-      ctx.setTransform(ex.x - o.x, ex.y - o.y, ez.x - o.x, ez.y - o.y, o.x, o.y);   // world metres -> canvas pixels
+      ctx.setTransform(a, b, c, d, o.x, o.y);   // world metres -> canvas pixels
       ctx.imageSmoothingEnabled = true;
       ctx.globalAlpha = 0.9;
-      G5MapImage.draw(ctx);
+      G5MapImage.draw(ctx, view);
       ctx.restore();
     }
 

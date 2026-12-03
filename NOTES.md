@@ -440,8 +440,12 @@ the hydraulics mod's own `API.md` should match it. Neither mod lists the other i
   2048 px, 3.3 MB, ~0.9 s once). `/api/map-image` (info, rev) and `/api/map-image.png?rev=` (cached for good).
   `--map-image <file> [--map-size 2048]` shows an image behind the demo.
 - Big maps: Sharon Finley 64X (16384 m) has a 16384 px DXT1 overview with mips (179 MB, in a 434 MB zip). The bridge
-  decodes only the map area of the smallest mip level that fills the 4096 px output (level 1 here), and reads only
-  the zip's directory and that entry: 2.6 s, ~420 MB peak, a 20 MB PNG at 4 m/px (blurry at the closest zooms).
+  reads only the zip's directory and that entry, and builds the 2048 px whole-map PNG from the smallest mip level
+  that fills it (level 2 here: 1 s, 5.3 MB, 8 m/px).
+- Full detail as tiles: past the whole-map PNG's detail the display loads 512 px tiles (`/api/map-image/tile?rev=&l=&x=&y=`;
+  level 0 = the map area at the overview's full resolution, each level halves it; cut from the matching mip, or
+  shrunk from a finer one). Sharon: levels 0 (8192 px, 2 m/px) and 1; ~35 ms and ~330 KB a tile, 400 kept in the
+  bridge, 240 in the browser, only the tiles in view, nearest the centre first. mapUS has none (2048 px is full).
   Checked: the co-op placeables land on the map's own "CHS - Finley" marker. The mod's copyFile copies all 179 MB
   at every load.
 - Display: Select Map View has a Satellite Layer tab (Satellite / No Satellite, as on the real G5); drawn under the

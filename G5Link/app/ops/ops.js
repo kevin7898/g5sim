@@ -335,7 +335,8 @@ function draw() {
     ctx.setTransform(k, 0, 0, k, s.w / 2 - V.cx * k, s.h / 2 - V.cz * k);   // world metres -> canvas pixels (north up)
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 0.85;
-    G5MapImage.draw(ctx);
+    const [vx0, vz0] = toWorld(0, 0), [vx1, vz1] = toWorld(s.w / s.dpr, s.h / s.dpr);
+    G5MapImage.draw(ctx, { x0: vx0, z0: vz0, x1: vx1, z1: vz1, mpp: 1 / V.ppm });
     ctx.restore();
   }
   const sm = S.summary;

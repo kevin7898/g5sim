@@ -164,6 +164,30 @@ const overview = solidDds(16, 16, 'DXT1', (bx, by) => (bx >= 1 && bx <= 2 && by 
   eq(`${png.w}x${png.h}`, '8x8', 'the output keeps to the size limit');
   eq(png.at(3, 3).join(), '0,255,0', 'level 1 is used (its map area is 8 px, enough for the output)');
   eq(new MapImage({ dir, maxSide: 64 }).info().pixels.join(), '16,16', 'with room, level 0 is used at full detail');
+
+  // full-detail tiles above the 8 px whole-map PNG: level 0 = the 16 px map area of mip 0 (red)
+  eq(JSON.stringify(info.tiles), JSON.stringify({ size: 512, levels: 1, width: 16, height: 16 }), 'one tile level finer than the PNG');
+  const t0 = readPng(m.tile(info.rev, 0, 0, 0));
+  eq(`${t0.w}x${t0.h}`, '16x16', 'a tile at full detail');
+  eq(t0.at(5, 5).join(), '255,0,0', 'the level 0 tile comes from mip 0');
+  eq(m.tile('stale', 0, 0, 0), null, 'a tile of another revision is refused');
+  eq(m.tile(info.rev, 1, 0, 0), null, 'no tiles at the PNG level or coarser');
+  eq(m.tile(info.rev, 0, 1, 0), null, 'no tiles past the map edge');
+  eq(new MapImage({ dir, maxSide: 64 }).info().tiles, null, 'no tiles when the PNG is already full detail');
+}
+
+// ---- tiles from an overview without mips: coarser levels are shrunk from level 0
+{
+  const dir = path.join(tmp, 'nomips');
+  fs.mkdirSync(dir);
+  // 32 px, map area = the middle 16 px: green left half, blue right half
+  fs.writeFileSync(path.join(dir, 'map-overview-x.dds'), solidDds(32, 32, 'DXT1', bx => (bx < 4 ? [0, 255, 0] : [0, 0, 255])));
+  fs.writeFileSync(path.join(dir, 'map.json'), JSON.stringify({ width: 1024, copy: 'map-overview-x.dds' }));
+  const m = new MapImage({ dir, maxSide: 4 }), info = m.info();
+  eq(info.tiles && info.tiles.levels, 2, 'levels 0 (16 px) and 1 (8 px) are finer than the 4 px PNG');
+  const t1 = readPng(m.tile(info.rev, 1, 0, 0));
+  eq(`${t1.w}x${t1.h}`, '8x8', 'a level 1 tile is level 0 halved');
+  check(t1.at(1, 4).join() === '0,255,0' && t1.at(6, 4).join() === '0,0,255', 'the shrunk tile keeps the halves in place');
 }
 
 // ---- nothing to show
